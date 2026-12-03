@@ -55,6 +55,10 @@ impl Source for HeaderSource {
         };
         Ok(Box::new(Key(property::header(protocol, header))))
     }
+
+    fn holds_whole(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// The context key a header is delivered under.
