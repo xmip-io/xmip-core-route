@@ -38,6 +38,17 @@ pub trait Source: Send + Sync {
     /// # Errors
     /// The name is not one this technology can read, with the reason.
     fn compile(&self, name: &str) -> Result<Box<dyn Reading>, String>;
+
+    /// Why a reading of this technology holds a Message's content whole,
+    /// where it does — a path into the content parses all of it — or `None`
+    /// where it reads only what the Message carries beside its content. No
+    /// default: every technology says. A large Message is never read
+    /// whole, so what such a reading would give is left unread for it, and
+    /// why ([`crate::Gathering::promote_large`]), and a node refuses to
+    /// start a Location or Port that takes large Messages where its
+    /// Correlation keys on one ([`crate::Gathering::whole`]; open problem
+    /// 256).
+    fn holds_whole(&self) -> Option<&'static str>;
 }
 
 /// One compiled name, read from every Message.

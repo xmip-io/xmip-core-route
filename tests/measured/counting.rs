@@ -33,6 +33,10 @@ impl Source for Counting {
             _ => Err("not a thing a Message has".to_string()),
         }
     }
+
+    fn holds_whole(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 impl Reading for Generation {

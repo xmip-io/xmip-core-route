@@ -16,14 +16,16 @@ use xcore::ScalarValue;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Promoted {
     values: BTreeMap<String, String>,
+    /// What was left unread, and why: a filter naming one is unknown in
+    /// those words rather than in "nothing promoted" (open problem 256).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    unread: BTreeMap<String, String>,
 }
 
 impl Promoted {
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            values: BTreeMap::new(),
-        }
+        Self::default()
     }
 
     /// Add one property. A later promotion of the same name replaces an earlier
@@ -31,6 +33,14 @@ impl Promoted {
     #[must_use]
     pub fn set(mut self, property: impl Into<String>, value: impl Into<String>) -> Self {
         self.values.insert(property.into(), value.into());
+        self
+    }
+
+    /// `property` left unread, and why: a filter naming it is unknown in
+    /// those words (open problem 256, [`crate::Gathering::promote_large`]).
+    #[must_use]
+    pub fn unread(mut self, property: impl Into<String>, why: impl Into<String>) -> Self {
+        self.unread.insert(property.into(), why.into());
         self
     }
 
@@ -63,7 +73,10 @@ impl Names for Promoted {
     }
 
     fn absent(&self, name: &str) -> String {
-        format!("nothing promoted {name}")
+        self.unread
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| format!("nothing promoted {name}"))
     }
 }
 

@@ -67,6 +67,24 @@ impl Routing {
             })
             .collect()
     }
+
+    /// The same routing, every match whose destination `refuses` has words
+    /// for declined in those words: a destination that cannot take the
+    /// Message is no match, and its Subscription's reason says why — a
+    /// Message over the node's ceiling at a destination that takes no large
+    /// Messages (open problem 256). Where none is left, the Message is
+    /// unroutable, a Dead Message whose declines say it.
+    #[must_use]
+    pub fn declining(mut self, refuses: impl Fn(&Subscriber) -> Option<String>) -> Self {
+        for evaluation in &mut self.evaluations {
+            if evaluation.matched()
+                && let Some(why) = refuses(&evaluation.destination)
+            {
+                evaluation.outcome = Truth::False(why);
+            }
+        }
+        self
+    }
 }
 
 /// The routing outcome for one published Message.

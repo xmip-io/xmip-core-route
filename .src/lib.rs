@@ -163,6 +163,31 @@ mod tests {
     }
 
     #[test]
+    fn a_match_its_destination_cannot_take_is_declined_in_its_words() {
+        let subscriptions = vec![
+            to("billing", send_port("Billing"), "MessageType = 'Order'"),
+            to("archive", send_port("Archive"), "MessageType = 'Order'"),
+            to("invoices", send_port("Invoices"), "MessageType = 'Invoice'"),
+        ];
+        let refuses = |to: &Subscriber| {
+            (to.name() == "Billing").then(|| "Billing takes no large Messages".to_string())
+        };
+        let routing = publish(&orders(), &subscriptions).declining(refuses);
+        assert_eq!(routing.destinations(), vec![&send_port("Archive")]);
+        assert_eq!(
+            routing.declines(),
+            vec![
+                ("billing", "Billing takes no large Messages"),
+                ("invoices", "MessageType is 'Order', not 'Invoice'"),
+            ],
+            "a decline keeps its own reason"
+        );
+
+        let none = publish(&orders(), &subscriptions[..1]).declining(refuses);
+        assert_eq!(none.dispatch(), Dispatch::Unroutable);
+    }
+
+    #[test]
     fn a_missing_property_is_unknown_and_named_not_shrugged_at() {
         let subscriptions = vec![to("nordics", send_port("Nordics"), "Region = 'SE'")];
         let routing = publish(&orders(), &subscriptions);

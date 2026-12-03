@@ -47,6 +47,17 @@ arrival with the same reason (ADR-0046, amended 2026-09-27). The tests hold it: 
 compiles once and ten thousand Messages are read from it, each well under a
 millisecond on a debug build.
 
+**A large Message is never read whole.** A `Source` says whether its
+reading holds the Message whole (`Source::holds_whole`): a path into the
+content does, a header, a context key, metadata and a regular expression
+over what a Message carries beside its content do not. A large Message —
+over its node's ceiling, taken at a Location that takes large Messages — is
+promoted by `Gathering::promote_large`, which reads every other name and
+leaves each that would hold it whole unread, saying why in the `Promoted`
+set, so a filter on it declines in those words and the Message is a Dead
+Message where nothing else matches (ADR-0018, amendment 2026-12-03; open
+problem 256).
+
 A filter reads every value through one function, `routable`: a property the
 Message does not hold and a `Null` are absent, so `exists` fails and no
 comparison matches, not even with empty text; bytes are refused. `X` and

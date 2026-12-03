@@ -22,6 +22,9 @@ struct Gathered {
     technology: String,
     name: String,
     reading: Result<Box<dyn Reading>, SourceError>,
+    /// Why its technology holds a Message's content whole to read it,
+    /// where it does ([`Source::holds_whole`]).
+    whole: Option<&'static str>,
 }
 
 /// Every property a set of filters names, compiled once.
@@ -71,6 +74,7 @@ impl Gathering {
                     technology: technology.to_string(),
                     name: name.to_string(),
                     reading,
+                    whole: source.and_then(|source| source.holds_whole()),
                 }
             })
             .collect();
@@ -97,6 +101,17 @@ impl Gathering {
             .map(|gathered| gathered.property.as_str())
     }
 
+    /// Every property gathered whose technology holds a Message's content
+    /// whole to read it, and why ([`Source::holds_whole`]): a large Message
+    /// leaves it unread ([`Gathering::promote_large`]), and a node refuses
+    /// to start a Location or Port that takes large Messages where its
+    /// Correlation keys on one (open problem 256).
+    pub fn whole(&self) -> impl Iterator<Item = (&str, &'static str)> {
+        self.gathered
+            .iter()
+            .filter_map(|gathered| gathered.whole.map(|why| (gathered.property.as_str(), why)))
+    }
+
     /// Every property that did not compile, and why: a prefix no loaded
     /// technology provides, or a name its technology refuses. A node that
     /// starts with a gathering asks this and refuses to start while it
@@ -116,6 +131,23 @@ impl Gathering {
     /// A property could not be compiled, a reading refused the Message, or a
     /// value it names holds bytes.
     pub fn promote(&self, message: &Message) -> Result<Promoted, SourceError> {
+        self.promoting(message, false)
+    }
+
+    /// As [`Gathering::promote`], for a large Message, one over its node's
+    /// ceiling that is read a chunk at a time and never whole (open problem
+    /// 256): a property whose technology holds the content whole to read it
+    /// is left unread, why kept, so a filter naming it is unknown in those
+    /// words and declines, and the Message is routed on what it carries
+    /// beside its content.
+    ///
+    /// # Errors
+    /// As [`Gathering::promote`].
+    pub fn promote_large(&self, message: &Message) -> Result<Promoted, SourceError> {
+        self.promoting(message, true)
+    }
+
+    fn promoting(&self, message: &Message, large: bool) -> Result<Promoted, SourceError> {
         let content = message
             .sections()
             .first()
@@ -123,6 +155,17 @@ impl Gathering {
         let mut promoted = Promoted::new();
         for gathered in &self.gathered {
             let reading = gathered.reading.as_ref().map_err(Clone::clone)?;
+            if let Some(why) = gathered.whole.filter(|_| large) {
+                promoted = promoted.unread(
+                    gathered.property.as_str(),
+                    format!(
+                        "{} is not read of a large Message, which is read a chunk at a time and \
+                         never whole: {why}",
+                        gathered.property
+                    ),
+                );
+                continue;
+            }
             let value = reading
                 .read(message, content.as_ref())
                 .map_err(|reason| SourceError::new(&gathered.technology, &gathered.name, reason))?;
@@ -187,6 +230,9 @@ mod tests {
 
         let none = promote(&[], &["MessageType"]).expect("context alone");
         assert_eq!(none.get("MessageType"), Some("Order"));
+        // Neither holds the content whole to read it (`Source::holds_whole`).
+        let gathering = Gathering::new(&sources, &["MessageType", "metadata:generation"]);
+        assert_eq!(gathering.whole().count(), 0);
     }
 
     #[test]
