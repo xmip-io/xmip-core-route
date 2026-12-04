@@ -3,7 +3,7 @@ name = "xmip-core-route-header"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-repository = "https://github.com/IlleNilsson/xmip-core-route-header"
+repository = "https://github.com/xmip-io/xmip-core-route-header"
 description = "Header route technology: `header:<protocol>.<name>` reads a header the transport delivered beside the bytes, from the `<protocol>.header.<name>` context key `context::property::header` builds; the name's case counts where the protocol's specification says it does. A xmip-core-route technology."
 publish.workspace = true
 
