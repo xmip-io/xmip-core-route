@@ -6,11 +6,14 @@ a pure function over context rather than a query, and every match names a
 destination and opens one Journey.
 
 Routing creates no new Message. Zero matches means no Journey and the Message
-goes to the Dead Message Queue; a re-publication is a new Publication, so a Journey stays a
-line. Subscriptions are artifacts written in TOML in an Xmip Application
-(ADR-0064), loaded by
-`xmip-core-configure` and stored by `xmip-core-persist`; this crate replaces
-neither. Decision logic is not routing (ADR-0043). A correlation set's keys — a
+goes to the Dead Message Queue; a re-publication is a new Publication, so a
+Journey stays a line. Subscriptions are written in TOML (Tom's Obvious,
+Minimal Language) in an Xmip Application (ADR-0064) and read by
+`xmip-core-configure`; this crate reads no configuration, and a node routes
+only what it received: Subscriptions shared across the cluster through Xmip
+Storage are
+[decided, not built](../../../../doc/architecture/estate-map.md#shared-subscriptions).
+Decision logic is not routing (ADR-0043). A correlation set's keys — a
 Message Context value at a Receive Location, a Receive Port, a Work Process
 or a Send Port — are read through the same `Gathering` as a filter's names,
 compiled with them as the node starts (`xmip-core-runtime`'s `sequence`;
@@ -28,8 +31,7 @@ says why.
 
 The route technologies are `content`, `context`, `contract`, `header`,
 `metadata`, `party` and `regex`, each reading the properties its prefix names
-(ADR-0046). `expression` is retired: a filter is itself the expression
-(ADR-0046, amended 2026-09-26).
+(ADR-0046).
 
 **Compiled once, read per Message.** A `Gathering` is built once from the
 Subscriptions and the route technologies loaded (`Gathering::of`): it takes
@@ -43,8 +45,8 @@ that cannot be compiled — a prefix no loaded technology provides, a name its
 technology refuses — is kept as that refusal: `Gathering::refusals` says each
 before any Message is read, and a node refuses to start while there is one
 (ADR-0066 clause 1); a gathering used without asking refuses each Message at
-arrival with the same reason (ADR-0046, amended 2026-09-27). The tests hold it: a name
-compiles once and ten thousand Messages are read from it, each well under a
+arrival with the same reason (ADR-0046, amended 2026-09-27). The tests hold
+it: a name compiles once and ten thousand Messages are read from it, each well under a
 millisecond on a debug build.
 
 **A large Message is never read whole.** A `Source` says whether its
@@ -64,5 +66,5 @@ comparison matches, not even with empty text; bytes are refused. `X` and
 `context:X` read the same, and so do the other route technologies (ADR-0046,
 amended 2026-09-24).
 
-`doc/architecture/runtime-model.md` sections 9 and 11 and ADR-0013 govern it;
+`doc/architecture/runtime-model.md` section 9 and ADR-0013 govern it;
 `architecture.toml` carries the maturity.
