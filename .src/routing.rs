@@ -1,7 +1,7 @@
 //! Where a Message goes, the reasoning for every Subscription that was asked,
 //! and the act of publishing one Message against all of them.
 //!
-//! **No subscriber is a disposition, not an exception.** BizTalk raises a
+//! **No subscriber is a disposition, not an exception.** `BizTalk` raises a
 //! routing failure and suspends the Message; here it is [`Dispatch::Unroutable`]
 //! and the Message is kept for retention.
 

@@ -13,7 +13,7 @@
 use message::Message;
 use path::Content;
 
-use crate::source::{CONTEXT, Reading, Source, SourceError, split};
+use crate::source::{CONTEXT, Reading, ReadingError, Source, SourceError, split};
 use crate::{Promoted, Subscription, routable};
 
 /// One property and its compiled reading, or why it has none.
@@ -32,12 +32,36 @@ pub struct Gathering {
     gathered: Vec<Gathered>,
 }
 
-/// A bare name, or `context:` when no technology of that name is loaded: the
-/// context value itself, through [`routable`].
-struct ContextKey(String);
+/// The properties gathered: a compiled reading has no words of its own.
+impl std::fmt::Debug for Gathering {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let properties = std::fmt::from_fn(|f| f.debug_list().entries(self.properties()).finish());
+        f.debug_struct("Gathering")
+            .field("properties", &properties)
+            .finish_non_exhaustive()
+    }
+}
+
+/// One context key, read as the context value itself through [`routable`]:
+/// a bare name, `context:` when no technology of that name is loaded, and
+/// what the `context` and `header` technologies compile a name into.
+#[derive(Debug)]
+pub struct ContextKey(String);
+
+impl ContextKey {
+    /// A reading of the context value held under `key`.
+    #[must_use]
+    pub const fn new(key: String) -> Self {
+        Self(key)
+    }
+}
 
 impl Reading for ContextKey {
-    fn read(&self, message: &Message, _: Option<&Content<'_>>) -> Result<Option<String>, String> {
+    fn read(
+        &self,
+        message: &Message,
+        _: Option<&Content<'_>>,
+    ) -> Result<Option<String>, ReadingError> {
         routable(&self.0, message.context().get(&self.0))
     }
 }
@@ -59,9 +83,9 @@ impl Gathering {
                 let reading = match source {
                     Some(source) => source
                         .compile(name)
-                        .map_err(|reason| SourceError::new(technology, name, reason)),
+                        .map_err(|refused| SourceError::new(technology, name, refused.message)),
                     None if technology == CONTEXT => {
-                        Ok(Box::new(ContextKey(name.to_string())) as Box<dyn Reading>)
+                        Ok(Box::new(ContextKey::new(name.to_string())) as Box<dyn Reading>)
                     }
                     None => Err(SourceError::new(
                         technology,
@@ -166,9 +190,9 @@ impl Gathering {
                 );
                 continue;
             }
-            let value = reading
-                .read(message, content.as_ref())
-                .map_err(|reason| SourceError::new(&gathered.technology, &gathered.name, reason))?;
+            let value = reading.read(message, content.as_ref()).map_err(|refused| {
+                SourceError::new(&gathered.technology, &gathered.name, refused.message)
+            })?;
             if let Some(value) = value {
                 promoted = promoted.set(gathered.property.as_str(), value);
             }
@@ -213,7 +237,9 @@ mod tests {
         let gathering = Gathering::new(&sources, &["metadata:generation", "MessageType"]);
         let message = message();
         for _ in 0..10_000 {
-            let promoted = gathering.promote(&message).expect("readable");
+            let promoted = gathering
+                .promote(&message)
+                .expect("the message should be readable");
             assert_eq!(promoted.len(), 2);
         }
         assert_eq!(counting.0.load(Ordering::Relaxed), 1, "compiled once");
@@ -223,12 +249,12 @@ mod tests {
     fn context_is_promoted_with_no_source_and_a_technology_adds_what_it_reads() {
         let counting = Counting::default();
         let sources: [&dyn Source; 1] = [&counting];
-        let promoted =
-            promote(&sources, &["MessageType", "metadata:generation"]).expect("both readable");
+        let promoted = promote(&sources, &["MessageType", "metadata:generation"])
+            .expect("both properties should be readable");
         assert_eq!(promoted.get("MessageType"), Some("Order"));
         assert_eq!(promoted.get("metadata:generation"), Some("0"));
 
-        let none = promote(&[], &["MessageType"]).expect("context alone");
+        let none = promote(&[], &["MessageType"]).expect("the context alone should be readable");
         assert_eq!(none.get("MessageType"), Some("Order"));
         // Neither holds the content whole to read it (`Source::holds_whole`).
         let gathering = Gathering::new(&sources, &["MessageType", "metadata:generation"]);
@@ -237,7 +263,7 @@ mod tests {
 
     #[test]
     fn only_the_names_the_filters_use_are_gathered_each_once() {
-        let filter = |text: &str| Expression::parse(text).expect("compiles");
+        let filter = |text: &str| Expression::parse(text).expect("the filter should compile");
         let to = |id: &str, text: &str| {
             Subscription::new(id, Subscriber::SendPort(id.to_string()), filter(text))
         };
@@ -264,7 +290,7 @@ mod tests {
         );
         let promoted = gathering
             .promote(&message)
-            .expect("unused bytes are never read");
+            .expect("unused bytes should never be read");
         assert_eq!(promoted.names(), vec!["MessageType", "metadata:generation"]);
     }
 
@@ -284,13 +310,13 @@ mod tests {
 
         let promoted = gather(&["MessageType", "Note", "Region"])
             .promote(&message)
-            .expect("readable");
+            .expect("the message should be readable");
         assert_eq!(promoted.get("MessageType"), Some("Order"));
         assert_eq!(promoted.get("Note"), None);
         assert_eq!(promoted.get("Region"), None);
         let holds = |text: &str| {
             Expression::parse(text)
-                .expect("compiles")
+                .expect("the filter should compile")
                 .evaluate(&promoted)
                 .holds()
         };
@@ -299,7 +325,9 @@ mod tests {
         assert!(!holds("exists Region"));
         assert!(!holds("Note = ''"));
 
-        let refused = gather(&["Blob"]).promote(&message).expect_err("bytes");
+        let refused = gather(&["Blob"])
+            .promote(&message)
+            .expect_err("bytes should be refused");
         assert_eq!(refused.technology, "context");
         assert_eq!(refused.property, "Blob");
         assert!(refused.reason.contains("3 bytes"));
@@ -309,18 +337,19 @@ mod tests {
     fn nothing_read_is_nothing_promoted_and_a_missing_technology_is_an_error() {
         let counting = Counting::default();
         let sources: [&dyn Source; 1] = [&counting];
-        let promoted = promote(&sources, &["metadata:nothing"]).expect("readable");
+        let promoted =
+            promote(&sources, &["metadata:nothing"]).expect("the message should be readable");
         assert_eq!(promoted.get("metadata:nothing"), None);
 
         let missing = Gathering::new(&sources, &["party:sender"])
             .promote(&message())
-            .expect_err("no party");
+            .expect_err("a missing party should be refused");
         assert_eq!(missing.technology, "party");
         assert!(missing.to_string().contains("no route technology"));
 
         let refused = Gathering::new(&sources, &["metadata:color"])
             .promote(&message())
-            .expect_err("refused");
+            .expect_err("an unknown property should be refused");
         assert_eq!(refused.property, "color");
     }
 

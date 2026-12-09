@@ -37,7 +37,7 @@ pub trait Source: Send + Sync {
     ///
     /// # Errors
     /// The name is not one this technology can read, with the reason.
-    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, String>;
+    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, ReadingError>;
 
     /// Why a reading of this technology holds a Message's content whole,
     /// where it does — a path into the content parses all of it — or `None`
@@ -66,8 +66,15 @@ pub trait Reading: Send + Sync {
         &self,
         message: &Message,
         content: Option<&Content<'_>>,
-    ) -> Result<Option<String>, String>;
+    ) -> Result<Option<String>, ReadingError>;
 }
+
+xcore::declare_error!(
+    /// Why a technology could not compile a name, or a reading could not
+    /// read a Message: the reason alone, which the gathering carries on a
+    /// [`SourceError`] beside the technology and the property.
+    ReadingError
+);
 
 /// Why a source could not answer a property.
 #[derive(Clone, Debug, PartialEq, Eq)]

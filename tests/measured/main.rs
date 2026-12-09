@@ -8,14 +8,13 @@
 //! - a promoted name is read from every Message in microseconds, over the
 //!   stand-in source `gathering.rs`'s tests use (`counting.rs`, shared).
 
-#[allow(dead_code)]
 mod counting;
 
 use context::MessageContext;
 use message::{Message, MessageTreatment};
 use path::Content;
 use xcore::{MessageId, ScalarValue};
-use xmip_core_route::{Gathering, Reading, Source};
+use xmip_core_route::{Gathering, Reading, ReadingError, Source};
 
 use counting::{Counting, message};
 
@@ -29,15 +28,15 @@ fn a_name_is_read_from_every_message_in_microseconds() {
     // busy machine preempts some, a slower read slows every one. It waits
     // on no wake, so no plain wake is measured beside it. Until 2026-11-15
     // the ten thousand were timed together.
-    let each = (0..10_000)
-        .map(|_| {
-            let started = std::time::Instant::now();
-            let promoted = gathering.promote(&message).expect("readable");
-            let took = started.elapsed();
-            assert_eq!(promoted.len(), 2);
-            took
-        })
-        .collect();
+    let each = Vec::from_fn(10_000, |_| {
+        let started = std::time::Instant::now();
+        let promoted = gathering
+            .promote(&message)
+            .expect("the message should be readable");
+        let took = started.elapsed();
+        assert_eq!(promoted.len(), 2);
+        took
+    });
     let each = xcore::latency::spread("a promoted name read from a Message", each);
     assert!(
         each.fastest_of_five.as_micros() < 200,

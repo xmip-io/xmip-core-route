@@ -7,7 +7,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{
-    Content, Message, MessageContext, MessageId, MessageTreatment, Reading, ScalarValue, Source,
+    Content, Message, MessageContext, MessageId, MessageTreatment, Reading, ReadingError,
+    ScalarValue, Source,
 };
 
 /// Reads `metadata:generation`, counting how often it compiles a name.
@@ -25,12 +26,12 @@ impl Source for Counting {
         "metadata"
     }
 
-    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, String> {
+    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, ReadingError> {
         self.0.fetch_add(1, Ordering::Relaxed);
         match name {
             "generation" => Ok(Box::new(Generation)),
             "nothing" => Ok(Box::new(Nothing)),
-            _ => Err("not a thing a Message has".to_string()),
+            _ => Err(ReadingError::new("not a thing a Message has")),
         }
     }
 
@@ -40,13 +41,17 @@ impl Source for Counting {
 }
 
 impl Reading for Generation {
-    fn read(&self, message: &Message, _: Option<&Content<'_>>) -> Result<Option<String>, String> {
+    fn read(
+        &self,
+        message: &Message,
+        _: Option<&Content<'_>>,
+    ) -> Result<Option<String>, ReadingError> {
         Ok(Some(message.generation().to_string()))
     }
 }
 
 impl Reading for Nothing {
-    fn read(&self, _: &Message, _: Option<&Content<'_>>) -> Result<Option<String>, String> {
+    fn read(&self, _: &Message, _: Option<&Content<'_>>) -> Result<Option<String>, ReadingError> {
         Ok(None)
     }
 }
