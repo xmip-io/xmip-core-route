@@ -24,15 +24,14 @@
 //! A route technology does not decide anything: it reads.
 
 use context::property;
-use message::Message;
-use path::Content;
-use route::{Reading, Source};
+use route::{ContextKey, Reading, ReadingError, Source};
 
 /// The manifest leaf and the prefix a property carries.
 pub const TECHNOLOGY: &str = "header";
 
 /// Reads `header:<protocol>.<name>` from the `<protocol>.header.<name>`
 /// context keys.
+#[derive(Debug)]
 pub struct HeaderSource;
 
 impl Source for HeaderSource {
@@ -43,17 +42,18 @@ impl Source for HeaderSource {
     /// The context key, built once: the builder folds what the protocol
     /// folds, so every Message after is one exact lookup, and case is kept
     /// wherever it counts.
-    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, String> {
+    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, ReadingError> {
         let Some((protocol, header)) = name
             .split_once('.')
             .filter(|(protocol, header)| !protocol.is_empty() && !header.is_empty())
         else {
-            return Err(
-                "a header is named by its protocol and its name: header:http.content-type"
-                    .to_string(),
-            );
+            return Err(ReadingError::new(
+                "a header is named by its protocol and its name: header:http.content-type",
+            ));
         };
-        Ok(Box::new(Key(property::header(protocol, header))))
+        Ok(Box::new(ContextKey::new(property::header(
+            protocol, header,
+        ))))
     }
 
     fn holds_whole(&self) -> Option<&'static str> {
@@ -61,20 +61,11 @@ impl Source for HeaderSource {
     }
 }
 
-/// The context key a header is delivered under.
-struct Key(String);
-
-impl Reading for Key {
-    fn read(&self, message: &Message, _: Option<&Content<'_>>) -> Result<Option<String>, String> {
-        route::routable(&self.0, message.context().get(&self.0))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use context::MessageContext;
-    use message::MessageTreatment;
+    use message::{Message, MessageTreatment};
     use route::{Gathering, Promoted, SourceError};
     use xcore::MessageId;
     use xcore::ScalarValue;
@@ -133,48 +124,78 @@ mod tests {
     #[test]
     fn a_header_reads_whatever_case_the_filter_spells_it_in() {
         let json = Some("application/json".to_string());
-        assert_eq!(read("http.content-type").expect("lower"), json);
-        assert_eq!(read("http.Content-Type").expect("canonical"), json);
-        assert_eq!(read("HTTP.CONTENT-TYPE").expect("upper"), json);
         assert_eq!(
-            read("http.Content-Length").expect("number"),
+            read("http.content-type").expect("the lowercase name should read"),
+            json
+        );
+        assert_eq!(
+            read("http.Content-Type").expect("the canonical name should read"),
+            json
+        );
+        assert_eq!(
+            read("HTTP.CONTENT-TYPE").expect("the uppercase name should read"),
+            json
+        );
+        assert_eq!(
+            read("http.Content-Length").expect("the number should read"),
             Some("42".into())
         );
     }
 
     #[test]
     fn kafka_keeps_two_spellings_apart_where_http_folds_them() {
-        assert_eq!(read("kafka.Trace-Id").expect("upper"), Some("upper".into()));
-        assert_eq!(read("kafka.trace-id").expect("lower"), Some("lower".into()));
-        assert_eq!(read("kafka.TRACE-ID").expect("neither"), None);
+        assert_eq!(
+            read("kafka.Trace-Id").expect("the uppercase name should read"),
+            Some("upper".into())
+        );
+        assert_eq!(
+            read("kafka.trace-id").expect("the lowercase name should read"),
+            Some("lower".into())
+        );
+        assert_eq!(
+            read("kafka.TRACE-ID").expect("a name in neither case should read as none"),
+            None
+        );
         assert_eq!(read("http.CONTENT-type"), read("http.content-type"));
     }
 
     #[test]
     fn the_protocol_named_is_the_protocol_read() {
         assert_eq!(
-            read("amqp.content-type").expect("amqp"),
+            read("amqp.content-type").expect("the AMQP header should read"),
             Some("text/plain".into())
         );
-        assert_eq!(read("kafka.content-type").expect("kafka"), None);
+        assert_eq!(
+            read("kafka.content-type").expect("the Kafka header should read"),
+            None
+        );
         // The protocol ends at the first dot; the header's name may hold one.
         assert_eq!(
-            read("kafka.trace.id").expect("dotted"),
+            read("kafka.trace.id").expect("the dotted name should read"),
             Some("4bf92f35".into())
         );
     }
 
     #[test]
     fn a_header_that_was_not_delivered_reads_as_nothing_promoted() {
-        assert_eq!(read("http.Authorization").expect("readable"), None);
-        assert_eq!(read("http.X-Empty").expect("readable"), None);
+        assert_eq!(
+            read("http.Authorization").expect("the header should be readable"),
+            None
+        );
+        assert_eq!(
+            read("http.X-Empty").expect("the header should be readable"),
+            None
+        );
         // A plain context key is not a header, whatever its name.
-        assert_eq!(read("http.MessageType").expect("readable"), None);
+        assert_eq!(
+            read("http.MessageType").expect("the header should be readable"),
+            None
+        );
     }
 
     #[test]
     fn bytes_and_a_name_without_its_protocol_are_refused_with_a_reason() {
-        let refused = read("http.X-Bytes").expect_err("bytes");
+        let refused = read("http.X-Bytes").expect_err("bytes should be refused");
         assert_eq!(refused.technology, "header");
         assert!(
             refused.reason.contains("http.header.x-bytes holds 2 bytes"),
@@ -183,7 +204,7 @@ mod tests {
         );
 
         for unnamed in ["", "content-type", ".content-type", "http."] {
-            let refused = read(unnamed).expect_err("no protocol");
+            let refused = read(unnamed).expect_err("a name without a protocol should be refused");
             assert!(
                 refused.reason.contains("its protocol"),
                 "{}",
@@ -196,8 +217,8 @@ mod tests {
     fn the_technology_is_header_and_promote_reads_the_prefixed_property() {
         assert_eq!(HeaderSource.technology(), "header");
 
-        let promoted =
-            promote(&["header:http.Content-Type", "header:http.Authorization"]).expect("readable");
+        let promoted = promote(&["header:http.Content-Type", "header:http.Authorization"])
+            .expect("the header should be readable");
 
         assert_eq!(
             promoted.get("header:http.Content-Type"),
@@ -206,13 +227,13 @@ mod tests {
         assert_eq!(promoted.get("header:http.Authorization"), None);
         assert!(
             expression::Expression::parse("header:http.Content-Type like 'application/%'")
-                .expect("compiles")
+                .expect("the filter should compile")
                 .evaluate(&promoted)
                 .holds()
         );
         assert_eq!(
             expression::Expression::parse("header:http.Authorization = 'x'")
-                .expect("compiles")
+                .expect("the filter should compile")
                 .evaluate(&promoted)
                 .reason(),
             Some("nothing promoted header:http.Authorization")
