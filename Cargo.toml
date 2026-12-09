@@ -41,3 +41,4 @@ toml = "1.2.1"
 xcore = { workspace = true, features = ["test-support"] }
 
 [lints]
+workspace = true
