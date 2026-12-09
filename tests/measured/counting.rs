@@ -13,13 +13,13 @@ use super::{
 
 /// Reads `metadata:generation`, counting how often it compiles a name.
 #[derive(Default)]
-pub struct Counting(pub AtomicUsize);
+pub(crate) struct Counting(pub(crate) AtomicUsize);
 
 /// The Message's generation, read.
-pub struct Generation;
+pub(crate) struct Generation;
 
 /// Nothing, read.
-pub struct Nothing;
+pub(crate) struct Nothing;
 
 impl Source for Counting {
     fn technology(&self) -> &'static str {
@@ -57,7 +57,7 @@ impl Reading for Nothing {
 }
 
 /// A Message of type `Order`.
-pub fn message() -> Message {
+pub(crate) fn message() -> Message {
     let context =
         MessageContext::new().with_value("MessageType", ScalarValue::Text("Order".into()));
     Message::received(
