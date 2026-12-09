@@ -5,7 +5,7 @@
 //! A Message is published once. Zero or more Subscriptions match it, and each
 //! match names a destination. That much Xmip inherits, because it is right.
 //!
-//! Subscriptions are artifacts. They are written in TOML in an Xmip
+//! Subscriptions are artifacts. They are written in TOML in a Xmip
 //! Application (ADR-0064), loaded through
 //! `xmip-core-configure` and stored through `xmip-core-persist`, like every
 //! other artifact. Nothing here replaces either.

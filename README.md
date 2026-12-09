@@ -8,7 +8,7 @@ destination and opens one Journey.
 Routing creates no new Message. Zero matches means no Journey and the Message
 goes to the Dead Message Queue; a re-publication is a new Publication, so a
 Journey stays a line. Subscriptions are written in TOML (Tom's Obvious,
-Minimal Language) in an Xmip Application (ADR-0064) and read by
+Minimal Language) in a Xmip Application (ADR-0064) and read by
 `xmip-core-configure`; this crate reads no configuration, and a node routes
 only what it received: Subscriptions shared across the cluster through Xmip
 Storage are
