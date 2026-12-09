@@ -47,9 +47,9 @@ impl Source for ContractSource {
         let binding = match name.split_once(':') {
             None if name == "name" => Binding::Section(0),
             None if name == "type" => Binding::Type,
-            Some(("section", number)) => Binding::Section(number.parse().map_err(|_| {
+            Some(("section", number)) => Binding::Section(number.parse().map_err(|failure| {
                 ReadingError::new(format!(
-                    "{number} is not a section number, which counts from zero"
+                    "{number} is not a section number, which counts from zero: {failure}"
                 ))
             })?),
             _ => {
