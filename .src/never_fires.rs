@@ -18,7 +18,7 @@ pub struct NeverFires {
 ///
 /// `promotable` is every property name the deployed Contracts can produce. A
 /// filter naming anything outside that set is a typo with a deployment date. In
-/// BizTalk it is invisible: the Subscription is accepted, never matches, and
+/// `BizTalk` it is invisible: the Subscription is accepted, never matches, and
 /// the first symptom is a Message going nowhere months later.
 ///
 /// A static check. It needs no traffic.

@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Publication, subscription and dispatch — what BizTalk calls the MessageBox.
+//! Publication, subscription and dispatch — what `BizTalk` calls the `MessageBox`.
 //!
 //! A Message is published once. Zero or more Subscriptions match it, and each
 //! match names a destination. That much Xmip inherits, because it is right.
@@ -28,20 +28,20 @@
 //! routing uses directly (ADR-0066, amendment 2026-11-28), and nothing here
 //! parses it.
 //!
-//! What differs from BizTalk is four things, and none of them is the storage.
+//! What differs from `BizTalk` is four things, and none of them is the storage.
 //!
-//! 1. **Matching is a pure function, not a query.** BizTalk evaluates
+//! 1. **Matching is a pure function, not a query.** `BizTalk` evaluates
 //!    subscriptions inside SQL Server, so every published Message costs a round
-//!    trip to the one MessageBox every node shares. Here the match reads the
+//!    trip to the one `MessageBox` every node shares. Here the match reads the
 //!    promoted set and nothing else, so it runs on the node that holds the
 //!    Message, and the same function answers questions at deploy time.
-//! 2. **No subscriber is a disposition, not an exception.** BizTalk raises a
+//! 2. **No subscriber is a disposition, not an exception.** `BizTalk` raises a
 //!    routing failure and suspends the Message; you learn about it in
 //!    production. Here it is [`Dispatch::Unroutable`], and the Message is kept
 //!    for retention.
 //! 3. **Every decision explains itself.** [`Routing::declines`] says why each
-//!    Subscription passed on the Message. In BizTalk that answer lives in
-//!    MessageBox rows you need a separate tool to read.
+//!    Subscription passed on the Message. In `BizTalk` that answer lives in
+//!    `MessageBox` rows you need a separate tool to read.
 //! 4. **Promoted values are never guessed.** A promoted value is read as the
 //!    kind the filter gives it — the literal it is compared with — and
 //!    coercion happens there, in the open.
@@ -59,11 +59,11 @@ mod routing;
 mod source;
 mod subscription;
 
-pub use gathering::Gathering;
+pub use gathering::{ContextKey, Gathering};
 pub use never_fires::{NeverFires, never_satisfiable};
 pub use promoted::{Promoted, routable};
 pub use routing::{Dispatch, Evaluation, Routing, publish};
-pub use source::{CONTEXT, Reading, Source, SourceError, split};
+pub use source::{CONTEXT, Reading, ReadingError, Source, SourceError, split};
 pub use subscription::{Subscriber, Subscription};
 
 // The tests below stay here rather than moving beside each file. They exercise
@@ -88,7 +88,7 @@ mod tests {
     }
 
     fn filter(text: &str) -> Expression {
-        Expression::parse(text).expect("compiles")
+        Expression::parse(text).expect("the filter should compile")
     }
 
     fn to(id: &str, destination: Subscriber, filter_text: &str) -> Subscription {
@@ -317,7 +317,7 @@ mod tests {
 
         let promoted = Gathering::new(&[], &["OrderNo", "Amount", "Urgent"])
             .promote(&message)
-            .expect("readable");
+            .expect("the message should be readable");
 
         assert_eq!(promoted.get("OrderNo"), Some("0012345"));
         assert_eq!(promoted.get("Amount"), Some("1500"));
@@ -339,9 +339,9 @@ mod tests {
         .requiring("Order.v2")
         .transforming("OrderToInvoice");
 
-        let text = toml::to_string(&subscription).expect("writing toml");
+        let text = toml::to_string(&subscription).expect("the subscription should write as TOML");
         assert!(text.contains("filter = \"Amount>1000\""), "{text}");
-        let back: Subscription = toml::from_str(&text).expect("reading toml");
+        let back: Subscription = toml::from_str(&text).expect("the TOML should read back");
 
         assert_eq!(back, subscription);
         let broken = text.replace("Amount>1000", "Amount > 'x' + 1");

@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use expression::Names;
 use xcore::ScalarValue;
 
+use crate::ReadingError;
+
 /// The promoted properties of one Message, as routing sees them.
 ///
 /// Ordered by name so an explanation reads the same way twice, and so two sets
@@ -92,13 +94,13 @@ impl Names for Promoted {
 ///
 /// # Errors
 /// The value is `Binary`.
-pub fn routable(key: &str, value: Option<&ScalarValue>) -> Result<Option<String>, String> {
+pub fn routable(key: &str, value: Option<&ScalarValue>) -> Result<Option<String>, ReadingError> {
     match value {
         None | Some(ScalarValue::Null) => Ok(None),
-        Some(ScalarValue::Binary(bytes)) => Err(format!(
+        Some(ScalarValue::Binary(bytes)) => Err(ReadingError::new(format!(
             "{key} holds {} bytes, and bytes are not routable as text",
             bytes.len()
-        )),
+        ))),
         Some(value) => Ok(value.text().map(std::borrow::Cow::into_owned)),
     }
 }
@@ -109,15 +111,17 @@ mod tests {
 
     #[test]
     fn routable_reads_missing_and_null_as_absent_and_refuses_bytes() {
-        assert_eq!(routable("Region", None), Ok(None));
-        assert_eq!(routable("Note", Some(&ScalarValue::Null)), Ok(None));
+        let read = |value: Option<&ScalarValue>| {
+            routable("Key", value).expect("the value should be routable")
+        };
+        assert_eq!(read(None), None);
+        assert_eq!(read(Some(&ScalarValue::Null)), None);
+        assert_eq!(read(Some(&ScalarValue::Integer(1500))), Some("1500".into()));
+        let refused = routable("Blob", Some(&ScalarValue::Binary(vec![0, 1, 2])))
+            .expect_err("bytes should be refused");
         assert_eq!(
-            routable("Amount", Some(&ScalarValue::Integer(1500))),
-            Ok(Some("1500".into()))
-        );
-        assert_eq!(
-            routable("Blob", Some(&ScalarValue::Binary(vec![0, 1, 2]))),
-            Err("Blob holds 3 bytes, and bytes are not routable as text".into())
+            refused.message,
+            "Blob holds 3 bytes, and bytes are not routable as text"
         );
     }
 }
