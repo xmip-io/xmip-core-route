@@ -21,7 +21,7 @@
 
 use message::Message;
 use path::Content;
-use route::{Reading, Source};
+use route::{Reading, ReadingError, Source};
 use xcore::ScalarValue;
 
 /// The manifest leaf and the prefix a property carries.
@@ -35,6 +35,7 @@ pub const TYPE_KEY: &str = "MessageType";
 pub const NAMES: [&str; 3] = ["name", "section:<n>", "type"];
 
 /// Reads `contract:name`, `contract:section:<n>` and `contract:type`.
+#[derive(Debug)]
 pub struct ContractSource;
 
 impl Source for ContractSource {
@@ -42,18 +43,20 @@ impl Source for ContractSource {
         TECHNOLOGY
     }
 
-    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, String> {
+    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, ReadingError> {
         let binding = match name.split_once(':') {
             None if name == "name" => Binding::Section(0),
             None if name == "type" => Binding::Type,
-            Some(("section", number)) => Binding::Section(number.parse().map_err(|_| {
-                format!("{number} is not a section number, which counts from zero")
+            Some(("section", number)) => Binding::Section(number.parse().map_err(|failure| {
+                ReadingError::new(format!(
+                    "{number} is not a section number, which counts from zero: {failure}"
+                ))
             })?),
             _ => {
-                return Err(format!(
+                return Err(ReadingError::new(format!(
                     "not a thing a contract binding says; the names are {}",
                     NAMES.join(", ")
-                ));
+                )));
             }
         };
         Ok(Box::new(binding))
@@ -73,7 +76,11 @@ enum Binding {
 }
 
 impl Reading for Binding {
-    fn read(&self, message: &Message, _: Option<&Content<'_>>) -> Result<Option<String>, String> {
+    fn read(
+        &self,
+        message: &Message,
+        _: Option<&Content<'_>>,
+    ) -> Result<Option<String>, ReadingError> {
         match self {
             Self::Section(index) => Ok(message
                 .sections()
@@ -82,7 +89,9 @@ impl Reading for Binding {
             Self::Type => match message.context().get(TYPE_KEY) {
                 None | Some(ScalarValue::Null) => Ok(None),
                 Some(ScalarValue::Text(text)) => Ok(Some(text.clone())),
-                Some(other) => Err(format!("{TYPE_KEY} is {other:?}, and a type is text")),
+                Some(other) => Err(ReadingError::new(format!(
+                    "{TYPE_KEY} is {other:?}, and a type is text"
+                ))),
             },
         }
     }
@@ -132,15 +141,30 @@ mod tests {
 
     #[test]
     fn the_name_is_the_first_sections_contract_and_a_section_is_counted_from_zero() {
-        assert_eq!(read("name").expect("bound"), Some("Order.v2".into()));
-        assert_eq!(read("section:0").expect("bound"), Some("Order.v2".into()));
-        assert_eq!(read("section:1").expect("unbound"), None);
-        assert_eq!(read("section:7").expect("no such section"), None);
+        assert_eq!(
+            read("name").expect("the bound section should read"),
+            Some("Order.v2".into())
+        );
+        assert_eq!(
+            read("section:0").expect("the bound section should read"),
+            Some("Order.v2".into())
+        );
+        assert_eq!(
+            read("section:1").expect("an unbound section should read as none"),
+            None
+        );
+        assert_eq!(
+            read("section:7").expect("a missing section should read as none"),
+            None
+        );
     }
 
     #[test]
     fn the_type_is_what_the_content_announced_and_nothing_announced_is_nothing() {
-        assert_eq!(read("type").expect("announced"), Some("Order".into()));
+        assert_eq!(
+            read("type").expect("the announced type should read"),
+            Some("Order".into())
+        );
 
         let silent = Message::received(
             MessageId::new(2),
@@ -148,18 +172,25 @@ mod tests {
             MessageContext::new(),
             MessageTreatment::default(),
         );
-        assert_eq!(read_from(&silent, "type").expect("silent"), None);
-        assert_eq!(read_from(&silent, "name").expect("no section"), None);
+        assert_eq!(
+            read_from(&silent, "type").expect("a silent message should read as none"),
+            None
+        );
+        assert_eq!(
+            read_from(&silent, "name").expect("no section should read as none"),
+            None
+        );
     }
 
     #[test]
     fn a_name_outside_the_three_and_a_section_that_is_not_a_number_are_refused() {
-        let refused = read("version").expect_err("refused");
+        let refused = read("version").expect_err("an unknown property should be refused");
         assert_eq!(refused.technology, "contract");
         assert_eq!(refused.property, "version");
         assert!(refused.reason.contains("name, section:<n>, type"));
 
-        let number = read("section:first").expect_err("not a number");
+        let number =
+            read("section:first").expect_err("a section that is not a number should be refused");
         assert!(number.reason.contains("first is not a section number"));
 
         let typed = Message::received(
@@ -168,7 +199,8 @@ mod tests {
             MessageContext::new().with_value(TYPE_KEY, ScalarValue::Integer(4)),
             MessageTreatment::default(),
         );
-        let not_text = read_from(&typed, "type").expect_err("not text");
+        let not_text =
+            read_from(&typed, "type").expect_err("a type that is not text should be refused");
         assert!(not_text.reason.contains("a type is text"));
     }
 
@@ -180,7 +212,7 @@ mod tests {
             &message(),
             &["contract:name", "contract:section:1", "contract:type"],
         )
-        .expect("readable");
+        .expect("the message should be readable");
 
         assert_eq!(promoted.get("contract:name"), Some("Order.v2"));
         assert_eq!(promoted.get("contract:section:1"), None);
@@ -188,7 +220,7 @@ mod tests {
             expression::Expression::parse(
                 "contract:type = 'Order' and contract:name like 'Order.%'"
             )
-            .expect("compiles")
+            .expect("the filter should compile")
             .evaluate(&promoted)
             .holds()
         );
