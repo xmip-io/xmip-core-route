@@ -68,3 +68,10 @@ amended 2026-09-24).
 
 `doc/architecture/runtime-model.md` section 9 and ADR-0013 govern it;
 `architecture.toml` carries the maturity.
+
+## Verification
+
+The seven routing sources share this repository and keep separate Rust packages.
+Run `cargo test --locked -p 'xmip-core-route*'` from the Xmip workspace
+to test all eight packages. Select a single package by its full name.
+The Xmip workspace workflow runs the group on main and on pull requests.

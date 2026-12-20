@@ -1,0 +1,30 @@
+[package]
+name = "xmip-core-route-metadata"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository = "https://github.com/xmip-io/xmip-core-route"
+description = "Metadata route technology: `metadata:generation`, `created-by`, `sections`, `size`, `priority`, `durability` and `id` read what the Message knows about itself. A xmip-core-route technology."
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# A Technology depends on its parent Capability, never the reverse
+# (repository-model.md). The Source trait lives in route; a compiled reading
+# takes a Message and its content, parsed once, which is path's.
+route = { workspace = true }
+path = { workspace = true }
+message = { workspace = true }
+
+[dev-dependencies]
+# The tests write a filter as its expression.
+expression = { workspace = true }
+# Only the tests build a Message from its parts.
+context = { workspace = true }
+xcore = { workspace = true }
+stream = { workspace = true }
+
+[lints]
+workspace = true

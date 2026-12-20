@@ -1,0 +1,32 @@
+[package]
+name = "xmip-core-route-regex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository = "https://github.com/xmip-io/xmip-core-route"
+description = "Regex route technology: `regex:<property>:<pattern>` applies a pattern, compiled once as xmip-core-path-regex's Pattern, to another property's text and reads the first capture, the whole match or a #name group. A xmip-core-route technology."
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# A Technology depends on its parent Capability, never the reverse
+# (repository-model.md). The Source trait lives in route; a compiled reading
+# takes a Message and its content, parsed once, which is path's.
+route = { workspace = true }
+path = { workspace = true }
+message = { workspace = true }
+# The one extraction a pattern makes, the regex path language's: compiled
+# once, the first group, the whole match or a #name.
+path_regex = { workspace = true }
+
+[dev-dependencies]
+# The tests write a filter as its expression.
+expression = { workspace = true }
+# Only the tests build a Message from its parts.
+context = { workspace = true }
+xcore = { workspace = true }
+
+[lints]
+workspace = true

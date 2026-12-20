@@ -1,0 +1,7 @@
+# xmip-core-route-header
+
+Header route technology: `header:<protocol>.<name>` reads a header the transport delivered beside the bytes, from the `<protocol>.header.<name>` context key `context::property::header` builds; the name's case counts where the protocol's specification says it does. A technology of [xmip-core-route](https://github.com/xmip-io/xmip-core-route).
+
+## Verification
+
+Run `cargo test --locked -p xmip-core-route-header` from the Xmip workspace.

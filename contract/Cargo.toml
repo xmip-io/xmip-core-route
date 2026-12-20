@@ -1,0 +1,31 @@
+[package]
+name = "xmip-core-route-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository = "https://github.com/xmip-io/xmip-core-route"
+description = "Contract route technology: `contract:name` reads the contract the first section is bound to, `contract:section:<n>` a numbered section's, `contract:type` the type the Message announces. A xmip-core-route technology."
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# A Technology depends on its parent Capability, never the reverse
+# (repository-model.md). The Source trait lives in route; a compiled reading
+# takes a Message and its content, parsed once, which is path's.
+route = { workspace = true }
+path = { workspace = true }
+message = { workspace = true }
+# The announced type is a typed scalar value, and its variants are matched.
+xcore = { workspace = true }
+
+[dev-dependencies]
+# The tests write a filter as its expression.
+expression = { workspace = true }
+# Only the tests build a Message from its parts, with a context.
+context = { workspace = true }
+stream = { workspace = true }
+
+[lints]
+workspace = true
