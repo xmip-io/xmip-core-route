@@ -55,9 +55,13 @@ impl std::fmt::Display for Subscriber {
 /// carrying them. A Subscription is configuration, and configuration that
 /// embeds the thing it refers to cannot be edited without the thing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Subscription {
     pub id: String,
     pub destination: Subscriber,
+    /// Additional capabilities required of the destination's executor.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Vec<String>,
     /// One line of Xmip's expression language, compiled as it is read
     /// (ADR-0066): a filter that does not compile refuses the document.
     pub filter: Expression,
@@ -72,6 +76,7 @@ impl Subscription {
         Self {
             id: id.into(),
             destination,
+            requires: Vec::new(),
             filter,
             required_contract: None,
             transformation: None,
