@@ -10,6 +10,8 @@
 //! is refused at arrival with the reason, as ADR-0046 has it, without the
 //! name being compiled again.
 
+use std::sync::Arc;
+
 use message::Message;
 use path::Content;
 
@@ -28,8 +30,9 @@ struct Gathered {
 }
 
 /// Every property a set of filters names, compiled once.
+#[derive(Clone)]
 pub struct Gathering {
-    gathered: Vec<Gathered>,
+    gathered: Vec<Arc<Gathered>>,
 }
 
 /// The properties gathered: a compiled reading has no words of its own.
@@ -93,16 +96,29 @@ impl Gathering {
                         "no route technology of that name is loaded",
                     )),
                 };
-                Gathered {
+                Arc::new(Gathered {
                     property: (*property).to_string(),
                     technology: technology.to_string(),
                     name: name.to_string(),
                     reading,
                     whole: source.and_then(|source| source.holds_whole()),
-                }
+                })
             })
             .collect();
         Self { gathered }
+    }
+
+    /// Share only the compiled readings needed for a particular operation.
+    #[must_use]
+    pub fn selecting(&self, names: &[&str]) -> Self {
+        Self {
+            gathered: self
+                .gathered
+                .iter()
+                .filter(|item| names.contains(&item.property.as_str()))
+                .cloned()
+                .collect(),
+        }
     }
 
     /// Compile every name `subscriptions`' filters use, each once however
@@ -243,6 +259,19 @@ mod tests {
             assert_eq!(promoted.len(), 2);
         }
         assert_eq!(counting.0.load(Ordering::Relaxed), 1, "compiled once");
+    }
+
+    #[test]
+    fn selected_keys_share_compiled_readings_and_ignore_unrelated_errors() {
+        let counting = Counting::default();
+        let sources: [&dyn Source; 1] = [&counting];
+        let all = Gathering::new(&sources, &["metadata:generation", "missing:other"]);
+        let keys = all.selecting(&["metadata:generation"]);
+        assert!(all.promote(&message()).is_err());
+        drop(all);
+        let promoted = keys.promote(&message()).expect("only the selected key");
+        assert_eq!(promoted.get("metadata:generation"), Some("0"));
+        assert_eq!(counting.0.load(Ordering::Relaxed), 1);
     }
 
     #[test]
