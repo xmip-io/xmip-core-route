@@ -6,15 +6,19 @@
 //! neighbors':
 //!
 //! - a promoted name is read from every Message in microseconds, over the
-//!   stand-in source `gathering.rs`'s tests use (`counting.rs`, shared).
+//!   stand-in source `gathering.rs`'s tests use (`counting.rs`, shared);
+//! - a Message is published among 500 Subscriptions in microseconds.
 
 mod counting;
 
 use context::MessageContext;
+use expression::Expression;
 use message::{Message, MessageTreatment};
 use path::Content;
 use xcore::{MessageId, ScalarValue};
-use xmip_core_route::{Gathering, Reading, ReadingError, Source};
+use xmip_core_route::{
+    Gathering, Promoted, Reading, ReadingError, Source, Subscriber, Subscription, publish,
+};
 
 use counting::{Counting, message};
 
@@ -42,4 +46,57 @@ fn a_name_is_read_from_every_message_in_microseconds() {
         each.fastest_of_five.as_micros() < 200,
         "{each:?} per Message"
     );
+}
+
+/// `count` Subscriptions, each to a Send Port of its own, whose filters a
+/// Message of the kind "Order" matches at the last alone.
+fn asked(count: usize) -> Vec<Subscription> {
+    (1..=count)
+        .map(|at| {
+            let kind = if at == count {
+                "Order".to_string()
+            } else {
+                format!("Kind {at}")
+            };
+            let filter = format!("MessageType = '{kind}' and party:sender = 'Party-A'");
+            Subscription::new(
+                format!("Subscription {at} of the Orders application"),
+                Subscriber::SendPort(format!("Send Port {at} to the ERP")),
+                Expression::parse(&filter).expect("the filter should compile"),
+            )
+        })
+        .collect()
+}
+
+/// A Subscription that passes on a Message costs its filter alone: a
+/// routed Message is published among 500 in a small part of a millisecond
+/// (open problem 714: 263 microseconds of copies until 2026-12-26).
+#[test]
+fn a_message_is_published_among_five_hundred_subscriptions_in_microseconds() {
+    let promoted = |kind: &str| {
+        Promoted::new()
+            .set("MessageType", kind)
+            .set("party:sender", "Party-A")
+    };
+    for (kind, matched) in [("Order", 1), ("Other", 0)] {
+        let promoted = promoted(kind);
+        for count in [1, 50, 500] {
+            let asked = asked(count);
+            let each = Vec::from_fn(2_000, |_| {
+                let started = std::time::Instant::now();
+                let routing = std::hint::black_box(publish(&promoted, &asked));
+                let took = started.elapsed();
+                assert_eq!(routing.matches.len(), matched);
+                took
+            });
+            let each = xcore::latency::spread(
+                &format!("a Message published, {matched} of {count} matching"),
+                each,
+            );
+            assert!(
+                matched == 0 || each.fastest_of_five.as_micros() < 100,
+                "{each:?} among {count}"
+            );
+        }
+    }
 }

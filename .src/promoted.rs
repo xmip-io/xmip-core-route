@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use expression::Names;
 use xcore::ScalarValue;
@@ -14,14 +15,15 @@ use crate::ReadingError;
 /// The promoted properties of one Message, as routing sees them.
 ///
 /// Ordered by name so an explanation reads the same way twice, and so two sets
-/// with the same content are the same set.
+/// with the same content are the same set. A name is shared with the
+/// [`crate::Gathering`] that compiled it, so a Message copies none.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Promoted {
-    values: BTreeMap<String, String>,
+    values: BTreeMap<Arc<str>, String>,
     /// What was left unread, and why: a filter naming one is unknown in
     /// those words rather than in "nothing promoted" (open problem 256).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    unread: BTreeMap<String, String>,
+    unread: BTreeMap<Arc<str>, String>,
 }
 
 impl Promoted {
@@ -33,7 +35,7 @@ impl Promoted {
     /// Add one property. A later promotion of the same name replaces an earlier
     /// one, because the last handler to speak is the one that knew most.
     #[must_use]
-    pub fn set(mut self, property: impl Into<String>, value: impl Into<String>) -> Self {
+    pub fn set(mut self, property: impl Into<Arc<str>>, value: impl Into<String>) -> Self {
         self.values.insert(property.into(), value.into());
         self
     }
@@ -41,7 +43,7 @@ impl Promoted {
     /// `property` left unread, and why: a filter naming it is unknown in
     /// those words (open problem 256, [`crate::Gathering::promote_large`]).
     #[must_use]
-    pub fn unread(mut self, property: impl Into<String>, why: impl Into<String>) -> Self {
+    pub fn unread(mut self, property: impl Into<Arc<str>>, why: impl Into<String>) -> Self {
         self.unread.insert(property.into(), why.into());
         self
     }
@@ -53,7 +55,7 @@ impl Promoted {
 
     #[must_use]
     pub fn names(&self) -> Vec<&str> {
-        self.values.keys().map(String::as_str).collect()
+        self.values.keys().map(AsRef::as_ref).collect()
     }
 
     #[must_use]

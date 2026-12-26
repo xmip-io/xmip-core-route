@@ -11,7 +11,8 @@ description = "Xmip publication, subscription matching and dispatch."
 path = ".src/lib.rs"
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
+# rc: a promoted property's name is shared with the Gathering that compiled it.
+serde = { version = "1", features = ["derive", "rc"] }
 context = { workspace = true }
 xcore = { workspace = true }
 # A route technology reads the Message itself — content, sections, generation —

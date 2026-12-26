@@ -26,8 +26,8 @@ not Amount > 1000 and header:http.x-channel = 'web'"` — compiled as the
 Application is read and decided from the compiled tree for every Message;
 this crate never parses it. The literal's spelling is the kind a promoted
 value is read as, and a value that is not there is *unknown* with its reason,
-never a silent false: only a filter that is true matches, and every decline
-says why.
+never a silent false: only a filter that is true matches, and a
+Message nothing matched says why each declined.
 
 The route technologies are `content`, `context`, `contract`, `header`,
 `metadata`, `party` and `regex`, each reading the properties its prefix names

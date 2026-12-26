@@ -20,7 +20,8 @@ use crate::{Promoted, Subscription, routable};
 
 /// One property and its compiled reading, or why it has none.
 struct Gathered {
-    property: String,
+    /// Shared with every [`Promoted`] set it is read into.
+    property: Arc<str>,
     technology: String,
     name: String,
     reading: Result<Box<dyn Reading>, SourceError>,
@@ -97,7 +98,7 @@ impl Gathering {
                     )),
                 };
                 Arc::new(Gathered {
-                    property: (*property).to_string(),
+                    property: Arc::from(*property),
                     technology: technology.to_string(),
                     name: name.to_string(),
                     reading,
@@ -115,7 +116,7 @@ impl Gathering {
             gathered: self
                 .gathered
                 .iter()
-                .filter(|item| names.contains(&item.property.as_str()))
+                .filter(|item| names.contains(&item.property.as_ref()))
                 .cloned()
                 .collect(),
         }
@@ -138,7 +139,7 @@ impl Gathering {
     pub fn properties(&self) -> impl Iterator<Item = &str> {
         self.gathered
             .iter()
-            .map(|gathered| gathered.property.as_str())
+            .map(|gathered| gathered.property.as_ref())
     }
 
     /// Every property gathered whose technology holds a Message's content
@@ -149,7 +150,7 @@ impl Gathering {
     pub fn whole(&self) -> impl Iterator<Item = (&str, &'static str)> {
         self.gathered
             .iter()
-            .filter_map(|gathered| gathered.whole.map(|why| (gathered.property.as_str(), why)))
+            .filter_map(|gathered| gathered.whole.map(|why| (gathered.property.as_ref(), why)))
     }
 
     /// Every property that did not compile, and why: a prefix no loaded
@@ -197,7 +198,7 @@ impl Gathering {
             let reading = gathered.reading.as_ref().map_err(Clone::clone)?;
             if let Some(why) = gathered.whole.filter(|_| large) {
                 promoted = promoted.unread(
-                    gathered.property.as_str(),
+                    Arc::clone(&gathered.property),
                     format!(
                         "{} is not read of a large Message, which is read a chunk at a time and \
                          never whole: {why}",
@@ -210,7 +211,7 @@ impl Gathering {
                 SourceError::new(&gathered.technology, &gathered.name, refused.message)
             })?;
             if let Some(value) = value {
-                promoted = promoted.set(gathered.property.as_str(), value);
+                promoted = promoted.set(Arc::clone(&gathered.property), value);
             }
         }
         Ok(promoted)

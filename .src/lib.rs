@@ -39,9 +39,10 @@
 //!    routing failure and suspends the Message; you learn about it in
 //!    production. Here it is [`Dispatch::Unroutable`], and the Message is kept
 //!    for retention.
-//! 3. **Every decision explains itself.** [`Routing::declines`] says why each
-//!    Subscription passed on the Message. In `BizTalk` that answer lives in
-//!    `MessageBox` rows you need a separate tool to read.
+//! 3. **A Message nobody took explains itself.** [`Routing::declines`] says
+//!    why each Subscription passed on it. In `BizTalk` that answer lives in
+//!    `MessageBox` rows you need a separate tool to read. Where one matched,
+//!    no reason is written, for none is read.
 //! 4. **Promoted values are never guessed.** A promoted value is read as the
 //!    kind the filter gives it — the literal it is compared with — and
 //!    coercion happens there, in the open.
@@ -62,7 +63,7 @@ mod subscription;
 pub use gathering::{ContextKey, Gathering};
 pub use never_fires::{NeverFires, never_satisfiable};
 pub use promoted::{Promoted, routable};
-pub use routing::{Dispatch, Evaluation, Routing, publish};
+pub use routing::{Dispatch, Matched, Routing, publish, publish_unless};
 pub use source::{CONTEXT, Reading, ReadingError, Source, SourceError, split};
 pub use subscription::{Subscriber, Subscription};
 
@@ -162,6 +163,20 @@ mod tests {
         );
     }
 
+    /// Where one matched, nobody reads why the others did not (open
+    /// problem 714).
+    #[test]
+    fn a_routed_message_writes_no_decline() {
+        let subscriptions = vec![
+            to("invoices", send_port("Invoices"), "MessageType = 'Invoice'"),
+            to("billing", send_port("Billing"), "MessageType = 'Order'"),
+        ];
+        let routing = publish(&orders(), &subscriptions);
+
+        assert_eq!(routing.matches[0].subscription_id, "billing");
+        assert_eq!(routing.declines(), [] as [(&str, &str); 0]);
+    }
+
     #[test]
     fn a_match_its_destination_cannot_take_is_declined_in_its_words() {
         let subscriptions = vec![
@@ -172,19 +187,20 @@ mod tests {
         let refuses = |to: &Subscriber| {
             (to.name() == "Billing").then(|| "Billing takes no large Messages".to_string())
         };
-        let routing = publish(&orders(), &subscriptions).declining(refuses);
+        let routing = publish_unless(&orders(), &subscriptions, refuses);
         assert_eq!(routing.destinations(), vec![&send_port("Archive")]);
+
+        let untaken = [subscriptions[0].clone(), subscriptions[2].clone()];
+        let none = publish_unless(&orders(), &untaken, refuses);
+        assert_eq!(none.dispatch(), Dispatch::Unroutable);
         assert_eq!(
-            routing.declines(),
+            none.declines(),
             vec![
                 ("billing", "Billing takes no large Messages"),
                 ("invoices", "MessageType is 'Order', not 'Invoice'"),
             ],
             "a decline keeps its own reason"
         );
-
-        let none = publish(&orders(), &subscriptions[..1]).declining(refuses);
-        assert_eq!(none.dispatch(), Dispatch::Unroutable);
     }
 
     #[test]
