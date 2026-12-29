@@ -131,7 +131,7 @@ impl Reading for Compiled {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
+    use context::Context;
     use contract::ContractError;
     use message::{MessageSection, MessageTreatment};
     use path::{CompiledExpression, Form, Rewriting};
@@ -152,14 +152,14 @@ mod tests {
             stream: Stream::new(
                 StreamId::new(10),
                 bytes.to_vec(),
-                Some("application/json".into()),
+                Some(codec::mime::JSON.into()),
             ),
             contract: None,
         };
         Message::received(
             MessageId::new(1),
             vec![section],
-            MessageContext::new(),
+            Context::new(),
             MessageTreatment::default(),
         )
     }
@@ -286,7 +286,7 @@ mod tests {
         let empty = Message::received(
             MessageId::new(2),
             Vec::new(),
-            MessageContext::new(),
+            Context::new(),
             MessageTreatment::default(),
         );
         assert_eq!(

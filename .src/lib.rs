@@ -76,7 +76,7 @@ pub use subscription::{Subscriber, Subscription};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
+    use context::Context;
     use expression::{Expression, Truth};
     use xcore::ScalarValue;
 
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn promotion_arrives_from_context_as_text() {
-        let context = MessageContext::new()
+        let context = Context::new()
             .with_value("OrderNo", ScalarValue::Text("0012345".into()))
             .with_value("Amount", ScalarValue::Integer(1500))
             .with_value("Urgent", ScalarValue::Bool(true))

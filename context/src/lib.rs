@@ -44,14 +44,14 @@ impl Source for ContextSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
+    use context::Context;
     use message::{Message, MessageTreatment};
     use route::{Gathering, Promoted, SourceError};
     use xcore::MessageId;
     use xcore::ScalarValue;
 
     fn message() -> Message {
-        let context = MessageContext::new()
+        let context = Context::new()
             .with_value("MessageType", ScalarValue::Text("Order".into()))
             .with_value("Amount", ScalarValue::Integer(1500))
             .with_value("Urgent", ScalarValue::Bool(true))

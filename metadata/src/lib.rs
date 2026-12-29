@@ -130,7 +130,7 @@ const fn durability(durability: MessageDurability) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
+    use context::Context;
     use message::{ExecutionProfile, MessageSection, MessageTreatment};
     use route::{Gathering, Promoted, SourceError};
     use stream::Stream;
@@ -149,7 +149,7 @@ mod tests {
         Message::received(
             MessageId::new(7),
             vec![section(10, b"<order/>"), section(11, b"attachment")],
-            MessageContext::new(),
+            Context::new(),
             MessageTreatment::default(),
         )
     }
@@ -192,14 +192,14 @@ mod tests {
 
     #[test]
     fn a_later_generation_says_what_produced_it() {
-        let assigned = received().assigned(MessageId::new(8), MessageContext::new());
+        let assigned = received().assigned(MessageId::new(8), Context::new());
         assert_eq!(read(&assigned, "generation"), "1");
         assert_eq!(read(&assigned, "created-by"), "assignment");
 
         let transformed = assigned.transformed(
             MessageId::new(9),
             vec![section(12, b"{}")],
-            MessageContext::new(),
+            Context::new(),
             MessageCreationSource::Transformation,
         );
         assert_eq!(read(&transformed, "generation"), "2");

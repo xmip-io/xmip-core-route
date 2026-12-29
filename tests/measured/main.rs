@@ -11,7 +11,7 @@
 
 mod counting;
 
-use context::MessageContext;
+use context::Context;
 use expression::Expression;
 use message::{Message, MessageTreatment};
 use path::Content;

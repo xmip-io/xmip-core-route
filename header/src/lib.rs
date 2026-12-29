@@ -64,20 +64,20 @@ impl Source for HeaderSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
+    use context::Context;
     use message::{Message, MessageTreatment};
     use route::{Gathering, Promoted, SourceError};
     use xcore::MessageId;
     use xcore::ScalarValue;
 
     fn message() -> Message {
-        let context = MessageContext::new()
+        let context = Context::new()
             .with_value(
-                property::header("http", "Content-Type"),
-                ScalarValue::Text("application/json".into()),
+                property::header("http", codec::header::CONTENT_TYPE),
+                ScalarValue::Text(codec::mime::JSON.into()),
             )
             .with_value(
-                property::header("http", "Content-Length"),
+                property::header("http", codec::header::CONTENT_LENGTH),
                 ScalarValue::Integer(42),
             )
             .with_value(property::header("http", "X-Empty"), ScalarValue::Null)
@@ -87,7 +87,7 @@ mod tests {
             )
             .with_value(
                 property::header("amqp", "content-type"),
-                ScalarValue::Text("text/plain".into()),
+                ScalarValue::Text(codec::mime::PLAIN_TEXT.into()),
             )
             .with_value(
                 property::header("kafka", "trace.id"),
@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn a_header_reads_whatever_case_the_filter_spells_it_in() {
-        let json = Some("application/json".to_string());
+        let json = Some(codec::mime::JSON.to_string());
         assert_eq!(
             read("http.content-type").expect("the lowercase name should read"),
             json
@@ -163,7 +163,7 @@ mod tests {
     fn the_protocol_named_is_the_protocol_read() {
         assert_eq!(
             read("amqp.content-type").expect("the AMQP header should read"),
-            Some("text/plain".into())
+            Some(codec::mime::PLAIN_TEXT.into())
         );
         assert_eq!(
             read("kafka.content-type").expect("the Kafka header should read"),
@@ -222,7 +222,7 @@ mod tests {
 
         assert_eq!(
             promoted.get("header:http.Content-Type"),
-            Some("application/json")
+            Some(codec::mime::JSON)
         );
         assert_eq!(promoted.get("header:http.Authorization"), None);
         assert!(

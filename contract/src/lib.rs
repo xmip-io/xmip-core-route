@@ -100,7 +100,7 @@ impl Reading for Binding {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
+    use context::Context;
     use message::{MessageSection, MessageTreatment};
     use route::{Gathering, Promoted, SourceError};
     use stream::Stream;
@@ -119,7 +119,7 @@ mod tests {
         Message::received(
             MessageId::new(1),
             vec![section(10, Some("Order.v2")), section(11, None)],
-            MessageContext::new().with_value(TYPE_KEY, ScalarValue::Text("Order".into())),
+            Context::new().with_value(TYPE_KEY, ScalarValue::Text("Order".into())),
             MessageTreatment::default(),
         )
     }
@@ -169,7 +169,7 @@ mod tests {
         let silent = Message::received(
             MessageId::new(2),
             Vec::new(),
-            MessageContext::new(),
+            Context::new(),
             MessageTreatment::default(),
         );
         assert_eq!(
@@ -196,7 +196,7 @@ mod tests {
         let typed = Message::received(
             MessageId::new(3),
             Vec::new(),
-            MessageContext::new().with_value(TYPE_KEY, ScalarValue::Integer(4)),
+            Context::new().with_value(TYPE_KEY, ScalarValue::Integer(4)),
             MessageTreatment::default(),
         );
         let not_text =

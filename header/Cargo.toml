@@ -20,6 +20,8 @@ message = { workspace = true }
 context = { workspace = true }
 
 [dev-dependencies]
+# The media types' and header fields' names, each written once; for the tests only.
+codec = { workspace = true }
 # The tests write a filter as its expression.
 expression = { workspace = true }
 # Only the tests build a Message from its parts.

@@ -65,7 +65,7 @@ impl Source for PartySource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
+    use context::Context;
     use message::{Message, MessageTreatment};
     use route::{Gathering, Promoted, SourceError};
     use xcore::ScalarValue;
@@ -82,7 +82,7 @@ mod tests {
             .map(str::to_string))
     }
 
-    fn message(context: MessageContext) -> Message {
+    fn message(context: Context) -> Message {
         Message::received(
             MessageId::new(1),
             Vec::new(),
@@ -94,7 +94,7 @@ mod tests {
     fn resolved() -> Message {
         // The runtime writes the Party's identifier in its canonical form.
         message(
-            MessageContext::new()
+            Context::new()
                 .with_value(
                     PARTY,
                     ScalarValue::Text(PartyId::new(42).to_string().into()),
@@ -117,8 +117,7 @@ mod tests {
 
     #[test]
     fn no_party_resolved_is_nothing_promoted_not_an_error() {
-        let anonymous =
-            message(MessageContext::new().with_value(PARTY_RECEIVER, ScalarValue::Null));
+        let anonymous = message(Context::new().with_value(PARTY_RECEIVER, ScalarValue::Null));
         assert_eq!(
             read(&anonymous, "sender").expect("the party should be readable"),
             None
@@ -136,7 +135,7 @@ mod tests {
         assert_eq!(refused.property, "carrier");
         assert!(refused.reason.contains("sender and receiver"));
 
-        let bytes = message(MessageContext::new().with_value(PARTY, ScalarValue::Binary(vec![7])));
+        let bytes = message(Context::new().with_value(PARTY, ScalarValue::Binary(vec![7])));
         let refused = read(&bytes, "sender").expect_err("bytes should be refused");
         assert!(refused.reason.contains("xmip.party holds 1 bytes"));
     }

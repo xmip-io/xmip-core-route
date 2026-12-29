@@ -227,7 +227,7 @@ impl Gathering {
 mod counting;
 #[cfg(test)]
 use {
-    context::MessageContext,
+    context::Context,
     message::MessageTreatment,
     xcore::{MessageId, ScalarValue},
 };
@@ -309,7 +309,7 @@ mod tests {
             vec!["MessageType", "metadata:generation"]
         );
 
-        let context = MessageContext::new()
+        let context = Context::new()
             .with_value("MessageType", ScalarValue::Text("Order".into()))
             .with_value("Unused", ScalarValue::Binary(vec![0, 1]));
         let message = Message::received(
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn a_bare_property_reads_missing_and_null_as_absent_and_refuses_bytes() {
-        let context = MessageContext::new()
+        let context = Context::new()
             .with_value("MessageType", ScalarValue::Text("Order".into()))
             .with_value("Note", ScalarValue::Null)
             .with_value("Blob", ScalarValue::Binary(vec![0, 1, 2]));

@@ -30,6 +30,8 @@ path_edi = { workspace = true, optional = true }
 edi = ["dep:path_edi"]
 
 [dev-dependencies]
+# The media types' and header fields' names, each written once; for the tests only.
+codec = { workspace = true }
 # The tests write a filter as its expression.
 expression = { workspace = true }
 # The two JSON languages the tests load into the engine.

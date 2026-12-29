@@ -96,14 +96,14 @@ impl Reading for Extraction {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
+    use context::Context;
     use message::MessageTreatment;
     use route::{Gathering, Promoted, SourceError};
     use xcore::MessageId;
     use xcore::ScalarValue;
 
     fn message() -> Message {
-        let context = MessageContext::new()
+        let context = Context::new()
             .with_value("OrderNo", ScalarValue::Text("INV-0012345".into()))
             .with_value("Subject", ScalarValue::Text("Please treat as ASAP".into()))
             .with_value("When", ScalarValue::Text("2026-09-10T09:30:00Z".into()))

@@ -7,8 +7,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{
-    Content, Message, MessageContext, MessageId, MessageTreatment, Reading, ReadingError,
-    ScalarValue, Source,
+    Content, Context, Message, MessageId, MessageTreatment, Reading, ReadingError, ScalarValue,
+    Source,
 };
 
 /// Reads `metadata:generation`, counting how often it compiles a name.
@@ -58,8 +58,7 @@ impl Reading for Nothing {
 
 /// A Message of type `Order`.
 pub(crate) fn message() -> Message {
-    let context =
-        MessageContext::new().with_value("MessageType", ScalarValue::Text("Order".into()));
+    let context = Context::new().with_value("MessageType", ScalarValue::Text("Order".into()));
     Message::received(
         MessageId::new(1),
         Vec::new(),
