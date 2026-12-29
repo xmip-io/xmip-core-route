@@ -88,7 +88,7 @@ impl Reading for Binding {
                 .and_then(|section| section.contract.clone())),
             Self::Type => match message.context().get(TYPE_KEY) {
                 None | Some(ScalarValue::Null) => Ok(None),
-                Some(ScalarValue::Text(text)) => Ok(Some(text.clone())),
+                Some(ScalarValue::Text(text)) => Ok(Some(text.to_string())),
                 Some(other) => Err(ReadingError::new(format!(
                     "{TYPE_KEY} is {other:?}, and a type is text"
                 ))),

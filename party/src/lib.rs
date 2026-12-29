@@ -95,7 +95,10 @@ mod tests {
         // The runtime writes the Party's identifier in its canonical form.
         message(
             MessageContext::new()
-                .with_value(PARTY, ScalarValue::Text(PartyId::new(42).to_string()))
+                .with_value(
+                    PARTY,
+                    ScalarValue::Text(PartyId::new(42).to_string().into()),
+                )
                 .with_value(PARTY_RECEIVER, ScalarValue::Text("party-x".into())),
         )
     }
