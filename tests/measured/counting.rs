@@ -7,8 +7,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{
-    Content, Context, Message, MessageId, MessageTreatment, Reading, ReadingError, ScalarValue,
-    Source,
+    Content, Context, Reading, ReadingError, ScalarValue, Source, XmipMessage, XmipMessageId,
+    XmipMessageTreatment,
 };
 
 /// Reads `metadata:generation`, counting how often it compiles a name.
@@ -43,7 +43,7 @@ impl Source for Counting {
 impl Reading for Generation {
     fn read(
         &self,
-        message: &Message,
+        message: &XmipMessage,
         _: Option<&Content<'_>>,
     ) -> Result<Option<String>, ReadingError> {
         Ok(Some(message.generation().to_string()))
@@ -51,18 +51,22 @@ impl Reading for Generation {
 }
 
 impl Reading for Nothing {
-    fn read(&self, _: &Message, _: Option<&Content<'_>>) -> Result<Option<String>, ReadingError> {
+    fn read(
+        &self,
+        _: &XmipMessage,
+        _: Option<&Content<'_>>,
+    ) -> Result<Option<String>, ReadingError> {
         Ok(None)
     }
 }
 
 /// A Message of type `Order`.
-pub(crate) fn message() -> Message {
+pub(crate) fn message() -> XmipMessage {
     let context = Context::new().with_value("MessageType", ScalarValue::Text("Order".into()));
-    Message::received(
-        MessageId::new(1),
+    XmipMessage::received(
+        XmipMessageId::new(1),
         Vec::new(),
         context,
-        MessageTreatment::default(),
+        XmipMessageTreatment::default(),
     )
 }

@@ -19,7 +19,7 @@
 //!
 //! A route technology does not decide anything: it reads.
 
-use message::Message;
+use message::XmipMessage;
 use path::Content;
 use route::{Reading, ReadingError, Source};
 use xcore::ScalarValue;
@@ -78,7 +78,7 @@ enum Binding {
 impl Reading for Binding {
     fn read(
         &self,
-        message: &Message,
+        message: &XmipMessage,
         _: Option<&Content<'_>>,
     ) -> Result<Option<String>, ReadingError> {
         match self {
@@ -101,34 +101,34 @@ impl Reading for Binding {
 mod tests {
     use super::*;
     use context::Context;
-    use message::{MessageSection, MessageTreatment};
+    use message::{XmipMessageSection, XmipMessageTreatment};
     use route::{Gathering, Promoted, SourceError};
-    use stream::Stream;
-    use xcore::{MessageId, SectionId, StreamId};
+    use stream::XmipStream;
+    use xcore::{SectionId, XmipMessageId, XmipStreamId};
 
-    fn section(id: u128, contract: Option<&str>) -> MessageSection {
-        MessageSection {
+    fn section(id: u128, contract: Option<&str>) -> XmipMessageSection {
+        XmipMessageSection {
             section_id: SectionId::new(id),
             name: None,
-            stream: Stream::new(StreamId::new(id), b"<order/>".to_vec(), None),
+            stream: XmipStream::new(XmipStreamId::new(id), b"<order/>".to_vec(), None),
             contract: contract.map(str::to_string),
         }
     }
 
-    fn message() -> Message {
-        Message::received(
-            MessageId::new(1),
+    fn message() -> XmipMessage {
+        XmipMessage::received(
+            XmipMessageId::new(1),
             vec![section(10, Some("Order.v2")), section(11, None)],
             Context::new().with_value(TYPE_KEY, ScalarValue::Text("Order".into())),
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         )
     }
 
-    fn promote(message: &Message, properties: &[&str]) -> Result<Promoted, SourceError> {
+    fn promote(message: &XmipMessage, properties: &[&str]) -> Result<Promoted, SourceError> {
         Gathering::new(&[&ContractSource], properties).promote(message)
     }
 
-    fn read_from(message: &Message, name: &str) -> Result<Option<String>, SourceError> {
+    fn read_from(message: &XmipMessage, name: &str) -> Result<Option<String>, SourceError> {
         let property = format!("contract:{name}");
         Ok(promote(message, &[property.as_str()])?
             .get(&property)
@@ -166,11 +166,11 @@ mod tests {
             Some("Order".into())
         );
 
-        let silent = Message::received(
-            MessageId::new(2),
+        let silent = XmipMessage::received(
+            XmipMessageId::new(2),
             Vec::new(),
             Context::new(),
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         );
         assert_eq!(
             read_from(&silent, "type").expect("a silent message should read as none"),
@@ -193,11 +193,11 @@ mod tests {
             read("section:first").expect_err("a section that is not a number should be refused");
         assert!(number.reason.contains("first is not a section number"));
 
-        let typed = Message::received(
-            MessageId::new(3),
+        let typed = XmipMessage::received(
+            XmipMessageId::new(3),
             Vec::new(),
             Context::new().with_value(TYPE_KEY, ScalarValue::Integer(4)),
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         );
         let not_text =
             read_from(&typed, "type").expect_err("a type that is not text should be refused");

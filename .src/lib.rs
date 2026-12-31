@@ -324,11 +324,11 @@ mod tests {
             .with_value("Amount", ScalarValue::Integer(1500))
             .with_value("Urgent", ScalarValue::Bool(true))
             .with_value("Blob", ScalarValue::Binary(vec![0, 1, 2]));
-        let message = message::Message::received(
-            xcore::MessageId::new(1),
+        let message = message::XmipMessage::received(
+            xcore::XmipMessageId::new(1),
             Vec::new(),
             context,
-            message::MessageTreatment::default(),
+            message::XmipMessageTreatment::default(),
         );
 
         let promoted = Gathering::new(&[], &["OrderNo", "Amount", "Urgent"])

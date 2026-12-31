@@ -31,7 +31,7 @@
 //!
 //! A route technology does not decide anything: it reads.
 
-use message::Message;
+use message::XmipMessage;
 use path::{CompiledPath, Content, Namespaces, Path, PathEngine, PathLanguage};
 use route::{Reading, ReadingError, Source};
 
@@ -114,7 +114,7 @@ struct Compiled(CompiledPath);
 impl Reading for Compiled {
     fn read(
         &self,
-        _: &Message,
+        _: &XmipMessage,
         content: Option<&Content<'_>>,
     ) -> Result<Option<String>, ReadingError> {
         let Some(content) = content else {
@@ -133,34 +133,34 @@ mod tests {
     use super::*;
     use context::Context;
     use contract::ContractError;
-    use message::{MessageSection, MessageTreatment};
+    use message::{XmipMessageSection, XmipMessageTreatment};
     use path::{CompiledExpression, Form, Rewriting};
     use path_dot::DotLanguage;
     use path_jsonpath::JsonPathLanguage;
     use route::{Gathering, Promoted, SourceError};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use stream::Stream;
-    use xcore::{MessageId, ScalarValue, SectionId, StreamId};
+    use stream::XmipStream;
+    use xcore::{ScalarValue, SectionId, XmipMessageId, XmipStreamId};
 
     const ORDER: &[u8] = br#"{"order": {"id": "A-1", "total": 1500, "weight": 2.5,
         "paid": false, "note": null, "lines": [{"sku": "X"}, {"sku": "Y"}]}}"#;
 
-    fn message(bytes: &[u8]) -> Message {
-        let section = MessageSection {
+    fn message(bytes: &[u8]) -> XmipMessage {
+        let section = XmipMessageSection {
             section_id: SectionId::new(10),
             name: None,
-            stream: Stream::new(
-                StreamId::new(10),
+            stream: XmipStream::new(
+                XmipStreamId::new(10),
                 bytes.to_vec(),
                 Some(codec::mime::JSON.into()),
             ),
             contract: None,
         };
-        Message::received(
-            MessageId::new(1),
+        XmipMessage::received(
+            XmipMessageId::new(1),
             vec![section],
             Context::new(),
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         )
     }
 
@@ -171,11 +171,11 @@ mod tests {
         )
     }
 
-    fn promote(message: &Message, properties: &[&str]) -> Result<Promoted, SourceError> {
+    fn promote(message: &XmipMessage, properties: &[&str]) -> Result<Promoted, SourceError> {
         Gathering::new(&[&json()], properties).promote(message)
     }
 
-    fn read_from(message: &Message, name: &str) -> Result<Option<String>, SourceError> {
+    fn read_from(message: &XmipMessage, name: &str) -> Result<Option<String>, SourceError> {
         let property = format!("content:{name}");
         Ok(promote(message, &[property.as_str()])?
             .get(&property)
@@ -283,11 +283,11 @@ mod tests {
             None
         );
 
-        let empty = Message::received(
-            MessageId::new(2),
+        let empty = XmipMessage::received(
+            XmipMessageId::new(2),
             Vec::new(),
             Context::new(),
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         );
         assert_eq!(
             read_from(&empty, "dot:order.id").expect("no content should read as none"),
@@ -327,7 +327,7 @@ mod tests {
     static PARSED: AtomicUsize = AtomicUsize::new(0);
 
     impl Form for Length {
-        fn parse(stream: &Stream) -> Result<Self, ContractError> {
+        fn parse(stream: &XmipStream) -> Result<Self, ContractError> {
             PARSED.fetch_add(1, Ordering::Relaxed);
             Ok(Self(stream.len()))
         }

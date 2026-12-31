@@ -65,12 +65,12 @@ impl Source for HeaderSource {
 mod tests {
     use super::*;
     use context::Context;
-    use message::{Message, MessageTreatment};
+    use message::{XmipMessage, XmipMessageTreatment};
     use route::{Gathering, Promoted, SourceError};
-    use xcore::MessageId;
     use xcore::ScalarValue;
+    use xcore::XmipMessageId;
 
-    fn message() -> Message {
+    fn message() -> XmipMessage {
         let context = Context::new()
             .with_value(
                 property::header("http", codec::header::CONTENT_TYPE),
@@ -102,11 +102,11 @@ mod tests {
                 ScalarValue::Text("lower".into()),
             )
             .with_value("MessageType", ScalarValue::Text("Order".into()));
-        Message::received(
-            MessageId::new(1),
+        XmipMessage::received(
+            XmipMessageId::new(1),
             Vec::new(),
             context,
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         )
     }
 

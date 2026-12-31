@@ -13,9 +13,9 @@ mod counting;
 
 use context::Context;
 use expression::Expression;
-use message::{Message, MessageTreatment};
+use message::{XmipMessage, XmipMessageTreatment};
 use path::Content;
-use xcore::{MessageId, ScalarValue};
+use xcore::{ScalarValue, XmipMessageId};
 use xmip_core_route::{
     Gathering, Promoted, Reading, ReadingError, Source, Subscriber, Subscription, publish,
 };

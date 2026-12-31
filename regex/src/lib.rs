@@ -25,7 +25,7 @@
 //!
 //! A route technology does not decide anything: it reads.
 
-use message::Message;
+use message::XmipMessage;
 use path::Content;
 use path_regex::Pattern;
 use route::{Reading, ReadingError, Source};
@@ -74,7 +74,7 @@ struct Extraction {
 impl Reading for Extraction {
     fn read(
         &self,
-        message: &Message,
+        message: &XmipMessage,
         _: Option<&Content<'_>>,
     ) -> Result<Option<String>, ReadingError> {
         let Some(mut text) =
@@ -97,12 +97,12 @@ impl Reading for Extraction {
 mod tests {
     use super::*;
     use context::Context;
-    use message::MessageTreatment;
+    use message::XmipMessageTreatment;
     use route::{Gathering, Promoted, SourceError};
-    use xcore::MessageId;
     use xcore::ScalarValue;
+    use xcore::XmipMessageId;
 
-    fn message() -> Message {
+    fn message() -> XmipMessage {
         let context = Context::new()
             .with_value("OrderNo", ScalarValue::Text("INV-0012345".into()))
             .with_value("Subject", ScalarValue::Text("Please treat as ASAP".into()))
@@ -110,11 +110,11 @@ mod tests {
             .with_value("Amount", ScalarValue::Integer(1500))
             .with_value("Note", ScalarValue::Null)
             .with_value("Blob", ScalarValue::Binary(vec![0, 1]));
-        Message::received(
-            MessageId::new(1),
+        XmipMessage::received(
+            XmipMessageId::new(1),
             Vec::new(),
             context,
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         )
     }
 

@@ -66,32 +66,32 @@ impl Source for PartySource {
 mod tests {
     use super::*;
     use context::Context;
-    use message::{Message, MessageTreatment};
+    use message::{XmipMessage, XmipMessageTreatment};
     use route::{Gathering, Promoted, SourceError};
     use xcore::ScalarValue;
-    use xcore::{MessageId, PartyId};
+    use xcore::{PartyId, XmipMessageId};
 
-    fn promote(message: &Message, properties: &[&str]) -> Result<Promoted, SourceError> {
+    fn promote(message: &XmipMessage, properties: &[&str]) -> Result<Promoted, SourceError> {
         Gathering::new(&[&PartySource], properties).promote(message)
     }
 
-    fn read(message: &Message, name: &str) -> Result<Option<String>, SourceError> {
+    fn read(message: &XmipMessage, name: &str) -> Result<Option<String>, SourceError> {
         let property = format!("party:{name}");
         Ok(promote(message, &[property.as_str()])?
             .get(&property)
             .map(str::to_string))
     }
 
-    fn message(context: Context) -> Message {
-        Message::received(
-            MessageId::new(1),
+    fn message(context: Context) -> XmipMessage {
+        XmipMessage::received(
+            XmipMessageId::new(1),
             Vec::new(),
             context,
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         )
     }
 
-    fn resolved() -> Message {
+    fn resolved() -> XmipMessage {
         // The runtime writes the Party's identifier in its canonical form.
         message(
             Context::new()

@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use message::Message;
+use message::XmipMessage;
 use path::Content;
 
 use crate::source::{CONTEXT, Reading, ReadingError, Source, SourceError, split};
@@ -63,7 +63,7 @@ impl ContextKey {
 impl Reading for ContextKey {
     fn read(
         &self,
-        message: &Message,
+        message: &XmipMessage,
         _: Option<&Content<'_>>,
     ) -> Result<Option<String>, ReadingError> {
         routable(&self.0, message.context().get(&self.0))
@@ -171,7 +171,7 @@ impl Gathering {
     /// # Errors
     /// A property could not be compiled, a reading refused the Message, or a
     /// value it names holds bytes.
-    pub fn promote(&self, message: &Message) -> Result<Promoted, SourceError> {
+    pub fn promote(&self, message: &XmipMessage) -> Result<Promoted, SourceError> {
         self.promoting(message, false)
     }
 
@@ -184,11 +184,11 @@ impl Gathering {
     ///
     /// # Errors
     /// As [`Gathering::promote`].
-    pub fn promote_large(&self, message: &Message) -> Result<Promoted, SourceError> {
+    pub fn promote_large(&self, message: &XmipMessage) -> Result<Promoted, SourceError> {
         self.promoting(message, true)
     }
 
-    fn promoting(&self, message: &Message, large: bool) -> Result<Promoted, SourceError> {
+    fn promoting(&self, message: &XmipMessage, large: bool) -> Result<Promoted, SourceError> {
         let content = message
             .sections()
             .first()
@@ -228,8 +228,8 @@ mod counting;
 #[cfg(test)]
 use {
     context::Context,
-    message::MessageTreatment,
-    xcore::{MessageId, ScalarValue},
+    message::XmipMessageTreatment,
+    xcore::{ScalarValue, XmipMessageId},
 };
 
 #[cfg(test)]
@@ -312,11 +312,11 @@ mod tests {
         let context = Context::new()
             .with_value("MessageType", ScalarValue::Text("Order".into()))
             .with_value("Unused", ScalarValue::Binary(vec![0, 1]));
-        let message = Message::received(
-            MessageId::new(3),
+        let message = XmipMessage::received(
+            XmipMessageId::new(3),
             Vec::new(),
             context,
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         );
         let promoted = gathering
             .promote(&message)
@@ -330,11 +330,11 @@ mod tests {
             .with_value("MessageType", ScalarValue::Text("Order".into()))
             .with_value("Note", ScalarValue::Null)
             .with_value("Blob", ScalarValue::Binary(vec![0, 1, 2]));
-        let message = Message::received(
-            MessageId::new(2),
+        let message = XmipMessage::received(
+            XmipMessageId::new(2),
             Vec::new(),
             context,
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         );
         let gather = |properties: &[&str]| Gathering::new(&[], properties);
 

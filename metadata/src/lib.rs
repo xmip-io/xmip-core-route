@@ -16,7 +16,7 @@
 //!
 //! A route technology does not decide anything: it reads.
 
-use message::{Message, MessageCreationSource, MessageDurability, MessagePriority};
+use message::{XmipMessage, XmipMessageCreationSource, XmipMessageDurability, XmipMessagePriority};
 use path::Content;
 use route::{Reading, ReadingError, Source};
 
@@ -83,7 +83,7 @@ enum Known {
 impl Reading for Known {
     fn read(
         &self,
-        message: &Message,
+        message: &XmipMessage,
         _: Option<&Content<'_>>,
     ) -> Result<Option<String>, ReadingError> {
         Ok(Some(match self {
@@ -99,31 +99,31 @@ impl Reading for Known {
 }
 
 /// The word the artifact vocabulary uses for each creation source.
-const fn created_by(source: MessageCreationSource) -> &'static str {
+const fn created_by(source: XmipMessageCreationSource) -> &'static str {
     match source {
-        MessageCreationSource::Receive => "receive",
-        MessageCreationSource::Assignment => "assignment",
-        MessageCreationSource::Transformation => "transformation",
-        MessageCreationSource::Batch => "batch",
-        MessageCreationSource::Debatch => "debatch",
+        XmipMessageCreationSource::Receive => "receive",
+        XmipMessageCreationSource::Assignment => "assignment",
+        XmipMessageCreationSource::Transformation => "transformation",
+        XmipMessageCreationSource::Batch => "batch",
+        XmipMessageCreationSource::Debatch => "debatch",
     }
 }
 
-const fn priority(priority: MessagePriority) -> &'static str {
+const fn priority(priority: XmipMessagePriority) -> &'static str {
     match priority {
-        MessagePriority::Immediate => "immediate",
-        MessagePriority::High => "high",
-        MessagePriority::Normal => "normal",
-        MessagePriority::Low => "low",
-        MessagePriority::Background => "background",
+        XmipMessagePriority::Immediate => "immediate",
+        XmipMessagePriority::High => "high",
+        XmipMessagePriority::Normal => "normal",
+        XmipMessagePriority::Low => "low",
+        XmipMessagePriority::Background => "background",
     }
 }
 
-const fn durability(durability: MessageDurability) -> &'static str {
+const fn durability(durability: XmipMessageDurability) -> &'static str {
     match durability {
-        MessageDurability::Ephemeral => "ephemeral",
-        MessageDurability::Durable => "durable",
-        MessageDurability::Recoverable => "recoverable",
+        XmipMessageDurability::Ephemeral => "ephemeral",
+        XmipMessageDurability::Durable => "durable",
+        XmipMessageDurability::Recoverable => "recoverable",
     }
 }
 
@@ -131,34 +131,34 @@ const fn durability(durability: MessageDurability) -> &'static str {
 mod tests {
     use super::*;
     use context::Context;
-    use message::{ExecutionProfile, MessageSection, MessageTreatment};
+    use message::{ExecutionProfile, XmipMessageSection, XmipMessageTreatment};
     use route::{Gathering, Promoted, SourceError};
-    use stream::Stream;
-    use xcore::{MessageId, SectionId, StreamId};
+    use stream::XmipStream;
+    use xcore::{SectionId, XmipMessageId, XmipStreamId};
 
-    fn section(id: u128, bytes: &[u8]) -> MessageSection {
-        MessageSection {
+    fn section(id: u128, bytes: &[u8]) -> XmipMessageSection {
+        XmipMessageSection {
             section_id: SectionId::new(id),
             name: None,
-            stream: Stream::new(StreamId::new(id), bytes.to_vec(), None),
+            stream: XmipStream::new(XmipStreamId::new(id), bytes.to_vec(), None),
             contract: None,
         }
     }
 
-    fn received() -> Message {
-        Message::received(
-            MessageId::new(7),
+    fn received() -> XmipMessage {
+        XmipMessage::received(
+            XmipMessageId::new(7),
             vec![section(10, b"<order/>"), section(11, b"attachment")],
             Context::new(),
-            MessageTreatment::default(),
+            XmipMessageTreatment::default(),
         )
     }
 
-    fn promote(message: &Message, properties: &[&str]) -> Result<Promoted, SourceError> {
+    fn promote(message: &XmipMessage, properties: &[&str]) -> Result<Promoted, SourceError> {
         Gathering::new(&[&MetadataSource], properties).promote(message)
     }
 
-    fn read(message: &Message, name: &str) -> String {
+    fn read(message: &XmipMessage, name: &str) -> String {
         let property = format!("metadata:{name}");
         promote(message, &[property.as_str()])
             .expect("the metadata should be readable")
@@ -174,15 +174,15 @@ mod tests {
         assert_eq!(read(&message, "created-by"), "receive");
         assert_eq!(read(&message, "sections"), "2");
         assert_eq!(read(&message, "size"), "18");
-        assert_eq!(read(&message, "id"), MessageId::new(7).to_string());
+        assert_eq!(read(&message, "id"), XmipMessageId::new(7).to_string());
     }
 
     #[test]
     fn the_treatment_reads_as_the_words_an_artifact_declares() {
-        let message = received().with_treatment(MessageTreatment {
-            priority: MessagePriority::Background,
+        let message = received().with_treatment(XmipMessageTreatment {
+            priority: XmipMessagePriority::Background,
             execution_profile: ExecutionProfile::PassThrough,
-            durability: MessageDurability::Ephemeral,
+            durability: XmipMessageDurability::Ephemeral,
         });
         assert_eq!(read(&message, "priority"), "background");
         assert_eq!(read(&message, "durability"), "ephemeral");
@@ -192,15 +192,15 @@ mod tests {
 
     #[test]
     fn a_later_generation_says_what_produced_it() {
-        let assigned = received().assigned(MessageId::new(8), Context::new());
+        let assigned = received().assigned(XmipMessageId::new(8), Context::new());
         assert_eq!(read(&assigned, "generation"), "1");
         assert_eq!(read(&assigned, "created-by"), "assignment");
 
         let transformed = assigned.transformed(
-            MessageId::new(9),
+            XmipMessageId::new(9),
             vec![section(12, b"{}")],
             Context::new(),
-            MessageCreationSource::Transformation,
+            XmipMessageCreationSource::Transformation,
         );
         assert_eq!(read(&transformed, "generation"), "2");
         assert_eq!(read(&transformed, "created-by"), "transformation");

@@ -17,7 +17,7 @@
 //! owns the split and the gathering ([`crate::Gathering`]); a technology owns
 //! one reading. Nothing here knows what any prefix means.
 
-use message::Message;
+use message::XmipMessage;
 use path::Content;
 
 /// The prefix a property carries when a technology reads it.
@@ -64,7 +64,7 @@ pub trait Reading: Send + Sync {
     /// asks, with the reason.
     fn read(
         &self,
-        message: &Message,
+        message: &XmipMessage,
         content: Option<&Content<'_>>,
     ) -> Result<Option<String>, ReadingError>;
 }
