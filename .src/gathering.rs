@@ -192,7 +192,7 @@ impl Gathering {
         let content = message
             .sections()
             .first()
-            .map(|section| Content::of(&section.stream));
+            .map(|section| Content::of(section.stream()));
         let mut promoted = Promoted::new();
         for gathered in &self.gathered {
             let reading = gathered.reading.as_ref().map_err(Clone::clone)?;

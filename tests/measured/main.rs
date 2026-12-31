@@ -9,6 +9,11 @@
 //!   stand-in source `gathering.rs`'s tests use (`counting.rs`, shared);
 //! - a Message is published among 500 Subscriptions in microseconds.
 
+#![expect(
+    clippy::expect_used,
+    reason = "a test's helper: a failed expect is the test failing"
+)]
+
 mod counting;
 
 use context::Context;

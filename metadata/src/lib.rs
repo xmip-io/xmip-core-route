@@ -137,20 +137,24 @@ mod tests {
     use xcore::{SectionId, XmipMessageId, XmipStreamId};
 
     fn section(id: u128, bytes: &[u8]) -> XmipMessageSection {
-        XmipMessageSection {
-            section_id: SectionId::new(id),
-            name: None,
-            stream: XmipStream::new(XmipStreamId::new(id), bytes.to_vec(), None),
-            contract: None,
-        }
+        XmipMessageSection::new(
+            SectionId::new(id),
+            None,
+            XmipStream::new(XmipStreamId::new(id), bytes.to_vec(), None),
+            None,
+        )
     }
 
     fn received() -> XmipMessage {
+        treated(XmipMessageTreatment::default())
+    }
+
+    fn treated(treatment: XmipMessageTreatment) -> XmipMessage {
         XmipMessage::received(
             XmipMessageId::new(7),
             vec![section(10, b"<order/>"), section(11, b"attachment")],
             Context::new(),
-            XmipMessageTreatment::default(),
+            treatment,
         )
     }
 
@@ -179,7 +183,7 @@ mod tests {
 
     #[test]
     fn the_treatment_reads_as_the_words_an_artifact_declares() {
-        let message = received().with_treatment(XmipMessageTreatment {
+        let message = treated(XmipMessageTreatment {
             priority: XmipMessagePriority::Background,
             execution_profile: ExecutionProfile::PassThrough,
             durability: XmipMessageDurability::Ephemeral,

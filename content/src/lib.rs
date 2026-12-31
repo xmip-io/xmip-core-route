@@ -139,23 +139,23 @@ mod tests {
     use path_jsonpath::JsonPathLanguage;
     use route::{Gathering, Promoted, SourceError};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use stream::XmipStream;
+    use stream::{BaseStream, XmipStream};
     use xcore::{ScalarValue, SectionId, XmipMessageId, XmipStreamId};
 
     const ORDER: &[u8] = br#"{"order": {"id": "A-1", "total": 1500, "weight": 2.5,
         "paid": false, "note": null, "lines": [{"sku": "X"}, {"sku": "Y"}]}}"#;
 
     fn message(bytes: &[u8]) -> XmipMessage {
-        let section = XmipMessageSection {
-            section_id: SectionId::new(10),
-            name: None,
-            stream: XmipStream::new(
+        let section = XmipMessageSection::new(
+            SectionId::new(10),
+            None,
+            XmipStream::new(
                 XmipStreamId::new(10),
                 bytes.to_vec(),
                 Some(codec::mime::JSON.into()),
             ),
-            contract: None,
-        };
+            None,
+        );
         XmipMessage::received(
             XmipMessageId::new(1),
             vec![section],
@@ -327,7 +327,7 @@ mod tests {
     static PARSED: AtomicUsize = AtomicUsize::new(0);
 
     impl Form for Length {
-        fn parse(stream: &XmipStream) -> Result<Self, ContractError> {
+        fn parse(stream: &BaseStream) -> Result<Self, ContractError> {
             PARSED.fetch_add(1, Ordering::Relaxed);
             Ok(Self(stream.len()))
         }

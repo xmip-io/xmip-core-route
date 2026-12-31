@@ -85,7 +85,7 @@ impl Reading for Binding {
             Self::Section(index) => Ok(message
                 .sections()
                 .get(*index)
-                .and_then(|section| section.contract.clone())),
+                .and_then(|section| section.contract().map(str::to_owned))),
             Self::Type => match message.context().get(TYPE_KEY) {
                 None | Some(ScalarValue::Null) => Ok(None),
                 Some(ScalarValue::Text(text)) => Ok(Some(text.to_string())),
@@ -107,12 +107,12 @@ mod tests {
     use xcore::{SectionId, XmipMessageId, XmipStreamId};
 
     fn section(id: u128, contract: Option<&str>) -> XmipMessageSection {
-        XmipMessageSection {
-            section_id: SectionId::new(id),
-            name: None,
-            stream: XmipStream::new(XmipStreamId::new(id), b"<order/>".to_vec(), None),
-            contract: contract.map(str::to_string),
-        }
+        XmipMessageSection::new(
+            SectionId::new(id),
+            None,
+            XmipStream::new(XmipStreamId::new(id), b"<order/>".to_vec(), None),
+            contract.map(str::to_string),
+        )
     }
 
     fn message() -> XmipMessage {
