@@ -14,12 +14,12 @@
 //! [[subscriptions]]
 //! id = "billing"
 //! destination = { send-port = "Billing" }
-//! filter = "MessageType = 'Order'"
+//! filter = 'message.MessageType == "Order"'
 //!
 //! [[subscriptions]]
 //! id = "approval"
 //! destination = { work-process = "Approval" }
-//! filter = "MessageType = 'Order' and Amount > 1000"
+//! filter = 'message.MessageType == "Order" && message.Amount > 1000'
 //! ```
 //!
 //! A filter is one line of Xmip's expression language, compiled once when
@@ -57,14 +57,16 @@ mod gathering;
 mod never_fires;
 mod promoted;
 mod routing;
+mod section;
 mod source;
 mod subscription;
 
-pub use gathering::{ContextKey, Gathering};
+pub use gathering::Gathering;
 pub use never_fires::{NeverFires, never_satisfiable};
 pub use promoted::{Promoted, routable};
 pub use routing::{Dispatch, Matched, Routing, publish, publish_unless};
-pub use source::{CONTEXT, Reading, ReadingError, Source, SourceError, split};
+pub use section::{SECTION, Section};
+pub use source::{ContextKey, Reading, ReadingError, Source, SourceError, compile};
 pub use subscription::{Subscriber, Subscription};
 
 // The tests below stay here rather than moving beside each file. They exercise
@@ -77,15 +79,15 @@ pub use subscription::{Subscriber, Subscription};
 mod tests {
     use super::*;
     use context::Context;
-    use expression::{Expression, Truth};
+    use expression::{Expression, Name, Truth};
     use xcore::ScalarValue;
 
     fn orders() -> Promoted {
         Promoted::new()
-            .set("MessageType", "Order")
-            .set("Amount", "1500")
-            .set("Customer", "EU-0042")
-            .set("Urgent", "true")
+            .set("message.MessageType", "Order")
+            .set("message.Amount", "1500")
+            .set("message.Customer", "EU-0042")
+            .set("message.Urgent", "true")
     }
 
     fn filter(text: &str) -> Expression {
@@ -106,7 +108,11 @@ mod tests {
 
     #[test]
     fn a_matching_subscription_names_its_destination() {
-        let subscriptions = vec![to("billing", send_port("Billing"), "MessageType = 'Order'")];
+        let subscriptions = vec![to(
+            "billing",
+            send_port("Billing"),
+            "message.MessageType == \"Order\"",
+        )];
         let routing = publish(&orders(), &subscriptions);
 
         assert_eq!(routing.destinations(), vec![&send_port("Billing")]);
@@ -116,12 +122,16 @@ mod tests {
     #[test]
     fn one_message_can_reach_several_destinations() {
         let subscriptions = vec![
-            to("billing", send_port("Billing"), "MessageType = 'Order'"),
+            to(
+                "billing",
+                send_port("Billing"),
+                "message.MessageType == \"Order\"",
+            ),
             to("archive", send_port("Archive"), "true"),
             to(
                 "approval",
                 Subscriber::WorkProcess("Approval".to_string()),
-                "Amount > 1000",
+                "message.Amount > 1000",
             ),
         ];
         let routing = publish(&orders(), &subscriptions);
@@ -139,7 +149,7 @@ mod tests {
         let subscriptions = vec![to(
             "invoices",
             send_port("Invoices"),
-            "MessageType = 'Invoice'",
+            "message.MessageType == \"Invoice\"",
         )];
         let routing = publish(&orders(), &subscriptions);
 
@@ -153,13 +163,16 @@ mod tests {
         let subscriptions = vec![to(
             "invoices",
             send_port("Invoices"),
-            "MessageType = 'Invoice'",
+            "message.MessageType == \"Invoice\"",
         )];
         let routing = publish(&orders(), &subscriptions);
 
         assert_eq!(
             routing.declines(),
-            vec![("invoices", "MessageType is 'Order', not 'Invoice'")]
+            vec![(
+                "invoices",
+                "message.MessageType is \"Order\", not \"Invoice\""
+            )]
         );
     }
 
@@ -168,8 +181,16 @@ mod tests {
     #[test]
     fn a_routed_message_writes_no_decline() {
         let subscriptions = vec![
-            to("invoices", send_port("Invoices"), "MessageType = 'Invoice'"),
-            to("billing", send_port("Billing"), "MessageType = 'Order'"),
+            to(
+                "invoices",
+                send_port("Invoices"),
+                "message.MessageType == \"Invoice\"",
+            ),
+            to(
+                "billing",
+                send_port("Billing"),
+                "message.MessageType == \"Order\"",
+            ),
         ];
         let routing = publish(&orders(), &subscriptions);
 
@@ -180,9 +201,21 @@ mod tests {
     #[test]
     fn a_match_its_destination_cannot_take_is_declined_in_its_words() {
         let subscriptions = vec![
-            to("billing", send_port("Billing"), "MessageType = 'Order'"),
-            to("archive", send_port("Archive"), "MessageType = 'Order'"),
-            to("invoices", send_port("Invoices"), "MessageType = 'Invoice'"),
+            to(
+                "billing",
+                send_port("Billing"),
+                "message.MessageType == \"Order\"",
+            ),
+            to(
+                "archive",
+                send_port("Archive"),
+                "message.MessageType == \"Order\"",
+            ),
+            to(
+                "invoices",
+                send_port("Invoices"),
+                "message.MessageType == \"Invoice\"",
+            ),
         ];
         let refuses = |to: &Subscriber| {
             (to.name() == "Billing").then(|| "Billing takes no large Messages".to_string())
@@ -197,7 +230,10 @@ mod tests {
             none.declines(),
             vec![
                 ("billing", "Billing takes no large Messages"),
-                ("invoices", "MessageType is 'Order', not 'Invoice'"),
+                (
+                    "invoices",
+                    "message.MessageType is \"Order\", not \"Invoice\""
+                ),
             ],
             "a decline keeps its own reason"
         );
@@ -205,16 +241,20 @@ mod tests {
 
     #[test]
     fn a_missing_property_is_unknown_and_named_not_shrugged_at() {
-        let subscriptions = vec![to("nordics", send_port("Nordics"), "Region = 'SE'")];
+        let subscriptions = vec![to(
+            "nordics",
+            send_port("Nordics"),
+            "message.Region == \"SE\"",
+        )];
         let routing = publish(&orders(), &subscriptions);
 
         assert_eq!(
             routing.declines(),
-            vec![("nordics", "nothing promoted Region")]
+            vec![("nordics", "nothing promoted message.Region")]
         );
         assert_eq!(
-            decided("not Region = 'SE'", &orders()),
-            Truth::Unknown("nothing promoted Region".to_string()),
+            decided("!(message.Region == \"SE\")", &orders()),
+            Truth::Unknown("nothing promoted message.Region".to_string()),
             "not of unknown is unknown, never a silent pass"
         );
     }
@@ -223,34 +263,34 @@ mod tests {
     fn the_literal_states_the_kind_and_the_text_is_read_as_it() {
         // Amount was promoted as the text "1500". The literal is an integer,
         // so the comparison is numeric.
-        assert!(decided("Amount > 900", &orders()).holds());
+        assert!(decided("message.Amount > 900", &orders()).holds());
 
         // Lexicographically "1500" is less than "900", which is the wrong
         // answer, and the reason the kind belongs to the filter.
-        assert!(!decided("Amount > '900'", &orders()).holds());
+        assert!(!decided("message.Amount > \"900\"", &orders()).holds());
     }
 
     #[test]
     fn a_leading_zero_survives_because_nothing_is_inferred() {
-        let promoted = Promoted::new().set("OrderNo", "0012345");
+        let promoted = Promoted::new().set("message.OrderNo", "0012345");
 
-        assert_eq!(promoted.get("OrderNo"), Some("0012345"));
-        assert!(decided("OrderNo = '0012345'", &promoted).holds());
+        assert_eq!(promoted.get("message.OrderNo"), Some("0012345"));
+        assert!(decided("message.OrderNo == \"0012345\"", &promoted).holds());
     }
 
     #[test]
     fn text_that_is_not_a_number_is_unknown_with_a_fixable_sentence() {
-        let promoted = Promoted::new().set("Amount", "about ten");
+        let promoted = Promoted::new().set("message.Amount", "about ten");
 
         assert_eq!(
-            decided("Amount > 5", &promoted),
-            Truth::Unknown("Amount is 'about ten', which is not an integer".to_string())
+            decided("message.Amount > 5", &promoted),
+            Truth::Unknown("message.Amount is \"about ten\", which is not a number".to_string())
         );
     }
 
     #[test]
     fn booleans_read_as_written() {
-        assert!(decided("Urgent = true", &orders()).holds());
+        assert!(decided("message.Urgent == true", &orders()).holds());
     }
 
     #[test]
@@ -262,9 +302,9 @@ mod tests {
     #[test]
     fn or_reports_every_reason_it_declined() {
         assert_eq!(
-            decided("MessageType = 'Invoice' or exists Region", &orders()),
+            decided("message.MessageType == \"Invoice\" || message.Region.is_some()", &orders()),
             Truth::False(
-                "MessageType is 'Order', not 'Invoice'; and nothing promoted Region".to_string()
+                "message.MessageType is \"Order\", not \"Invoice\"; and nothing promoted message.Region".to_string()
             )
         );
     }
@@ -272,37 +312,51 @@ mod tests {
     #[test]
     fn not_excludes() {
         assert_eq!(
-            decided("exists MessageType and not Customer = 'EU-0042'", &orders()),
-            Truth::False("Customer = 'EU-0042' holds".to_string())
+            decided(
+                "message.MessageType.is_some() && message.Customer != \"EU-0042\"",
+                &orders()
+            ),
+            Truth::False("message.Customer is \"EU-0042\"".to_string())
         );
     }
 
     #[test]
-    fn like_reads_the_text_as_text() {
-        assert!(decided("Customer like 'EU-%'", &orders()).holds());
+    fn starts_with_reads_the_text_as_text() {
+        assert!(decided("message.Customer.starts_with(\"EU-\")", &orders()).holds());
     }
 
     #[test]
     fn a_filter_naming_a_property_nothing_promotes_is_found_before_deployment() {
-        let promotable = ["MessageType", "Amount", "Customer", "Urgent"];
+        let promotable = [
+            "message.MessageType",
+            "message.Amount",
+            "message.Customer",
+            "message.Urgent",
+        ];
         let subscriptions = vec![
-            to("good", send_port("Billing"), "MessageType = 'Order'"),
+            to(
+                "good",
+                send_port("Billing"),
+                "message.MessageType == \"Order\"",
+            ),
             // Region misspelled on purpose. Neither spelling is promoted.
-            to("typo", send_port("Nordics"), "Regoin = 'SE'"),
+            to("typo", send_port("Nordics"), "message.Regoin == \"SE\""),
         ];
 
         let doomed = never_satisfiable(&promotable, &subscriptions);
 
         assert_eq!(doomed.len(), 1);
         assert_eq!(doomed[0].subscription_id, "typo");
-        assert_eq!(doomed[0].unknown_property, "Regoin");
+        assert_eq!(doomed[0].unknown_property, "message.Regoin");
     }
 
     #[test]
     fn a_nested_filter_still_gives_up_every_name_it_reads() {
-        let nested = filter("(exists A or not B = 1) and C like 'x%'");
+        let nested =
+            filter("(message.A.is_some() || !(message.B == 1)) && message.C.starts_with(\"x\")");
 
-        assert_eq!(nested.names(), vec!["A", "B", "C"]);
+        let names: Vec<&str> = nested.names().into_iter().map(Name::text).collect();
+        assert_eq!(names, ["message.A", "message.B", "message.C"]);
     }
 
     #[test]
@@ -331,15 +385,18 @@ mod tests {
             message::XmipMessageTreatment::default(),
         );
 
-        let promoted = Gathering::new(&[], &["OrderNo", "Amount", "Urgent"])
-            .promote(&message)
-            .expect("the message should be readable");
+        let promoted = Gathering::new(
+            &[],
+            &["message.OrderNo", "message.Amount", "message.Urgent"],
+        )
+        .promote(&message)
+        .expect("the message should be readable");
 
-        assert_eq!(promoted.get("OrderNo"), Some("0012345"));
-        assert_eq!(promoted.get("Amount"), Some("1500"));
-        assert_eq!(promoted.get("Urgent"), Some("true"));
+        assert_eq!(promoted.get("message.OrderNo"), Some("0012345"));
+        assert_eq!(promoted.get("message.Amount"), Some("1500"));
+        assert_eq!(promoted.get("message.Urgent"), Some("true"));
         assert_eq!(
-            promoted.get("Blob"),
+            promoted.get("message.Blob"),
             None,
             "no filter named it, so it is not read"
         );
@@ -350,17 +407,17 @@ mod tests {
         let subscription = to(
             "approval",
             Subscriber::WorkProcess("Approval".to_string()),
-            "Amount>1000",
+            "message.Amount>1000",
         )
         .requiring("Order.v2")
         .transforming("OrderToInvoice");
 
         let text = toml::to_string(&subscription).expect("the subscription should write as TOML");
-        assert!(text.contains("filter = \"Amount>1000\""), "{text}");
+        assert!(text.contains("filter = \"message.Amount>1000\""), "{text}");
         let back: Subscription = toml::from_str(&text).expect("the TOML should read back");
 
         assert_eq!(back, subscription);
-        let broken = text.replace("Amount>1000", "Amount > 'x' + 1");
+        let broken = text.replace("message.Amount>1000", "message.Amount > 1 +");
         assert!(
             toml::from_str::<Subscription>(&broken).is_err(),
             "a filter that does not compile is refused as it is read"

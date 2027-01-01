@@ -2,40 +2,30 @@
 
 //! The metadata route technology — a technology of `xmip-core-route`.
 //!
-//! A Subscription's filter names properties, and each property is read from
-//! one source. This source reads what the Message knows about itself, none of
-//! which is content and none of which is context: `metadata:generation`, how
-//! many times content or metadata changed since Receive; `metadata:created-by`,
+//! A Subscription's filter names what it reads, and each name is read by one
+//! technology. This one reads what the Message knows of itself, none of
+//! which is content and none of which is context: `message.generation`, how
+//! many times content or metadata changed since Receive; `message.created_by`,
 //! which of receive, assignment, transformation, batch and debatch produced
-//! this generation; `metadata:sections`, how many addressable parts it has;
-//! `metadata:size`, the bytes across them; `metadata:priority` and
-//! `metadata:durability`, the treatment it was declared with; and
-//! `metadata:id`, its identifier in canonical UUID form. Every name always has
-//! a value, so this source never promotes nothing; a name outside the set is an
-//! error naming the set. ADR-0046.
+//! this generation; `message.section.len()`, how many addressable parts it
+//! has; `message.size`, the bytes across them, and `message.section[0].size`,
+//! or `message.section["Invoice"].size`, the bytes of one; `message.priority`
+//! and `message.durability`, the treatment it was declared with; and
+//! `message.id`, its identifier in canonical UUID form. Every one but the
+//! size of a section the Message does not have always has a value. ADR-0046,
+//! amendment 2026-12-31.
 //!
 //! A route technology does not decide anything: it reads.
 
+use expression::{MESSAGE, Name, Step};
 use message::{XmipMessage, XmipMessageCreationSource, XmipMessageDurability, XmipMessagePriority};
 use path::Content;
-use route::{Reading, ReadingError, Source};
+use route::{Reading, ReadingError, SECTION, Section, Source};
 
-/// The manifest leaf and the prefix a property carries.
+/// The manifest leaf.
 pub const TECHNOLOGY: &str = "metadata";
 
-/// The names this technology reads, in the order the crate documentation
-/// gives them.
-pub const NAMES: [&str; 7] = [
-    "generation",
-    "created-by",
-    "sections",
-    "size",
-    "priority",
-    "durability",
-    "id",
-];
-
-/// Reads what the Message knows about itself.
+/// Reads what the Message knows of itself.
 #[derive(Debug)]
 pub struct MetadataSource;
 
@@ -44,40 +34,54 @@ impl Source for MetadataSource {
         TECHNOLOGY
     }
 
-    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, ReadingError> {
-        let known = match name {
-            "generation" => Known::Generation,
-            "created-by" => Known::CreatedBy,
-            "sections" => Known::Sections,
-            "size" => Known::Size,
-            "priority" => Known::Priority,
-            "durability" => Known::Durability,
-            "id" => Known::Id,
-            _ => {
-                return Err(ReadingError::new(format!(
-                    "not a thing a Message knows about itself; the names are {}",
-                    NAMES.join(", ")
-                )));
-            }
-        };
-        Ok(Box::new(known))
+    fn reads(&self, name: &Name) -> bool {
+        Known::of(name).is_some()
     }
 
-    fn holds_whole(&self) -> Option<&'static str> {
-        None
+    fn compile(&self, name: &Name, _: &[&dyn Source]) -> Result<Box<dyn Reading>, ReadingError> {
+        let known = Known::of(name)
+            .ok_or_else(|| ReadingError::new("it is nothing a Message knows of itself"))?;
+        Ok(Box::new(known))
     }
 }
 
-/// One thing a Message knows about itself, decided when compiled.
-#[derive(Clone, Copy)]
+/// One thing a Message knows of itself, decided when compiled.
 enum Known {
     Generation,
     CreatedBy,
     Sections,
     Size,
+    SizeOf(Section),
     Priority,
     Durability,
     Id,
+}
+
+impl Known {
+    fn of(name: &Name) -> Option<Self> {
+        if let Some((section, after)) = Section::of(name) {
+            return match after {
+                [Step::Property(word)] if word == "size" => Some(Self::SizeOf(section)),
+                _ => None,
+            };
+        }
+        if name.root() != MESSAGE {
+            return None;
+        }
+        match name.steps() {
+            [Step::Property(word), Step::Count] if word == SECTION => Some(Self::Sections),
+            [Step::Property(word)] => match word.as_str() {
+                "generation" => Some(Self::Generation),
+                "created_by" => Some(Self::CreatedBy),
+                "size" => Some(Self::Size),
+                "priority" => Some(Self::Priority),
+                "durability" => Some(Self::Durability),
+                "id" => Some(Self::Id),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
 }
 
 impl Reading for Known {
@@ -91,10 +95,18 @@ impl Reading for Known {
             Self::CreatedBy => created_by(message.created_by()).to_string(),
             Self::Sections => message.sections().len().to_string(),
             Self::Size => message.length().to_string(),
+            Self::SizeOf(section) => match section.in_message(message) {
+                Some(section) => section.stream().len().to_string(),
+                None => return Ok(None),
+            },
             Self::Priority => priority(message.treatment().priority).to_string(),
             Self::Durability => durability(message.treatment().durability).to_string(),
             Self::Id => message.message_id().to_string(),
         }))
+    }
+
+    fn holds_whole(&self) -> Option<&'static str> {
+        None
     }
 }
 
@@ -163,7 +175,7 @@ mod tests {
     }
 
     fn read(message: &XmipMessage, name: &str) -> String {
-        let property = format!("metadata:{name}");
+        let property = format!("message.{name}");
         promote(message, &[property.as_str()])
             .expect("the metadata should be readable")
             .get(&property)
@@ -175,9 +187,10 @@ mod tests {
     fn a_received_message_knows_its_generation_origin_sections_and_size() {
         let message = received();
         assert_eq!(read(&message, "generation"), "0");
-        assert_eq!(read(&message, "created-by"), "receive");
-        assert_eq!(read(&message, "sections"), "2");
+        assert_eq!(read(&message, "created_by"), "receive");
+        assert_eq!(read(&message, "section.len()"), "2");
         assert_eq!(read(&message, "size"), "18");
+        assert_eq!(read(&message, "section[1].size"), "10");
         assert_eq!(read(&message, "id"), XmipMessageId::new(7).to_string());
     }
 
@@ -198,7 +211,7 @@ mod tests {
     fn a_later_generation_says_what_produced_it() {
         let assigned = received().assigned(XmipMessageId::new(8), Context::new());
         assert_eq!(read(&assigned, "generation"), "1");
-        assert_eq!(read(&assigned, "created-by"), "assignment");
+        assert_eq!(read(&assigned, "created_by"), "assignment");
 
         let transformed = assigned.transformed(
             XmipMessageId::new(9),
@@ -207,29 +220,31 @@ mod tests {
             XmipMessageCreationSource::Transformation,
         );
         assert_eq!(read(&transformed, "generation"), "2");
-        assert_eq!(read(&transformed, "created-by"), "transformation");
+        assert_eq!(read(&transformed, "created_by"), "transformation");
         assert_eq!(read(&transformed, "size"), "2");
     }
 
     #[test]
-    fn a_name_outside_the_set_is_refused_naming_the_set() {
-        let refused = promote(&received(), &["metadata:color"])
-            .expect_err("an unknown property should be refused");
-        assert_eq!(refused.technology, "metadata");
-        assert_eq!(refused.property, "color");
-        assert!(refused.reason.contains("generation, created-by, sections"));
+    fn a_word_it_does_not_know_is_not_its_to_read() {
+        for other in ["message.color", "message.section[0].color", "stream.size"] {
+            let name = Name::parse(other).expect("the name should parse");
+            assert!(!MetadataSource.reads(&name), "{other}");
+        }
+        let beyond = promote(&received(), &["message.section[7].size"])
+            .expect("a section the Message does not have should read as none");
+        assert_eq!(beyond.get("message.section[7].size"), None);
     }
 
     #[test]
-    fn the_technology_is_metadata_and_promote_reads_the_prefixed_property() {
+    fn the_technology_is_metadata_and_a_filter_reads_it() {
         assert_eq!(MetadataSource.technology(), "metadata");
 
-        let promoted = promote(&received(), &["metadata:size", "metadata:created-by"])
+        let promoted = promote(&received(), &["message.size", "message.created_by"])
             .expect("the metadata should be readable");
 
         assert!(
             expression::Expression::parse(
-                "metadata:size < 1024 and metadata:created-by = 'receive'"
+                "message.size < 1024 && message.created_by == \"receive\""
             )
             .expect("the filter should compile")
             .evaluate(&promoted)

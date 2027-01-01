@@ -7,11 +7,18 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{
-    Content, Context, Reading, ReadingError, ScalarValue, Source, XmipMessage, XmipMessageId,
+    Content, Context, Name, Reading, ReadingError, ScalarValue, Source, XmipMessage, XmipMessageId,
     XmipMessageTreatment,
 };
 
-/// Reads `metadata:generation`, counting how often it compiles a name.
+/// The names [`Counting`] reads.
+const READS: [&str; 3] = [
+    "message.generation",
+    "message.section.len()",
+    "message.priority",
+];
+
+/// Reads `message.generation`, counting how often it compiles a name.
 #[derive(Default)]
 pub(crate) struct Counting(pub(crate) AtomicUsize);
 
@@ -26,17 +33,17 @@ impl Source for Counting {
         "metadata"
     }
 
-    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, ReadingError> {
-        self.0.fetch_add(1, Ordering::Relaxed);
-        match name {
-            "generation" => Ok(Box::new(Generation)),
-            "nothing" => Ok(Box::new(Nothing)),
-            _ => Err(ReadingError::new("not a thing a Message has")),
-        }
+    fn reads(&self, name: &Name) -> bool {
+        READS.contains(&name.text())
     }
 
-    fn holds_whole(&self) -> Option<&'static str> {
-        None
+    fn compile(&self, name: &Name, _: &[&dyn Source]) -> Result<Box<dyn Reading>, ReadingError> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        match name.text() {
+            "message.generation" => Ok(Box::new(Generation)),
+            "message.section.len()" => Ok(Box::new(Nothing)),
+            _ => Err(ReadingError::new("not a thing it can say")),
+        }
     }
 }
 
@@ -48,6 +55,10 @@ impl Reading for Generation {
     ) -> Result<Option<String>, ReadingError> {
         Ok(Some(message.generation().to_string()))
     }
+
+    fn holds_whole(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 impl Reading for Nothing {
@@ -57,6 +68,10 @@ impl Reading for Nothing {
         _: Option<&Content<'_>>,
     ) -> Result<Option<String>, ReadingError> {
         Ok(None)
+    }
+
+    fn holds_whole(&self) -> Option<&'static str> {
+        None
     }
 }
 

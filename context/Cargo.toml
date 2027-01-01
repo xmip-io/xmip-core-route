@@ -15,12 +15,12 @@ path = "src/lib.rs"
 # (repository-model.md). The Source trait lives in route; a compiled reading
 # takes a Message and its content, parsed once, which is path's.
 route = { workspace = true }
+# What a filter reads is a name of the expression language.
+expression = { workspace = true }
 path = { workspace = true }
 message = { workspace = true }
 
 [dev-dependencies]
-# The tests write a filter as its expression.
-expression = { workspace = true }
 # Only the tests build a Message from its parts.
 context = { workspace = true }
 xcore = { workspace = true }

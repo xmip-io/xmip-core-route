@@ -17,7 +17,7 @@
 mod counting;
 
 use context::Context;
-use expression::Expression;
+use expression::{Expression, Name};
 use message::{XmipMessage, XmipMessageTreatment};
 use path::Content;
 use xcore::{ScalarValue, XmipMessageId};
@@ -31,7 +31,7 @@ use counting::{Counting, message};
 fn a_name_is_read_from_every_message_in_microseconds() {
     let counting = Counting::default();
     let sources: [&dyn Source; 1] = [&counting];
-    let gathering = Gathering::new(&sources, &["metadata:generation", "MessageType"]);
+    let gathering = Gathering::new(&sources, &["message.generation", "message.MessageType"]);
     let message = message();
     // Each read timed, the fastest of five (`xcore::latency::spread`): a
     // busy machine preempts some, a slower read slows every one. It waits
@@ -63,7 +63,8 @@ fn asked(count: usize) -> Vec<Subscription> {
             } else {
                 format!("Kind {at}")
             };
-            let filter = format!("MessageType = '{kind}' and party:sender = 'Party-A'");
+            let filter =
+                format!("message.MessageType == \"{kind}\" && stream.party.sender == \"Party-A\"");
             Subscription::new(
                 format!("Subscription {at} of the Orders application"),
                 Subscriber::SendPort(format!("Send Port {at} to the ERP")),
@@ -80,8 +81,8 @@ fn asked(count: usize) -> Vec<Subscription> {
 fn a_message_is_published_among_five_hundred_subscriptions_in_microseconds() {
     let promoted = |kind: &str| {
         Promoted::new()
-            .set("MessageType", kind)
-            .set("party:sender", "Party-A")
+            .set("message.MessageType", kind)
+            .set("stream.party.sender", "Party-A")
     };
     for (kind, matched) in [("Order", 1), ("Other", 0)] {
         let promoted = promoted(kind);

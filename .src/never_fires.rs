@@ -16,7 +16,8 @@ pub struct NeverFires {
 
 /// Find Subscriptions that read a property nothing will ever promote.
 ///
-/// `promotable` is every property name the deployed Contracts can produce. A
+/// `promotable` is every name, as a filter writes it, of what the deployed
+/// Contracts can produce. A
 /// filter naming anything outside that set is a typo with a deployment date. In
 /// `BizTalk` it is invisible: the Subscription is accepted, never matches, and
 /// the first symptom is a Message going nowhere months later.
@@ -28,7 +29,7 @@ pub fn never_satisfiable(promotable: &[&str], subscriptions: &[Subscription]) ->
 
     for subscription in subscriptions {
         for name in subscription.filter.names() {
-            if !promotable.contains(&name) {
+            if !promotable.contains(&name.text()) {
                 doomed.push(NeverFires {
                     subscription_id: subscription.id.clone(),
                     unknown_property: name.to_string(),

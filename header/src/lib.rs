@@ -2,35 +2,35 @@
 
 //! The header route technology — a technology of `xmip-core-route`.
 //!
-//! A Subscription's filter names properties, and each property is read from
-//! one source. This source reads what the transport delivered beside the
-//! bytes: `header:<protocol>.<name>` is the header called `<name>` that
+//! A Subscription's filter names what it reads, and each name is read by one
+//! technology. This one reads what the transport delivered beside the bytes:
+//! `stream.<protocol>.header["<name>"]` is the header called `<name>` that
 //! `<protocol>` carried. The name's case counts exactly where the protocol
-//! says it does: `header:http.content-type` and `header:http.Content-Type`
-//! are one property because HTTP folds field names, while
-//! `header:kafka.Trace-Id` and `header:kafka.trace-id` are two because Kafka
-//! does not — `context::property::HEADER_CASE_FOLDING` is the one table.
-//! `header:amqp.x-priority` is another protocol's. ADR-0046.
+//! says it does: `stream.http.header["content-type"]` and
+//! `stream.http.header["Content-Type"]` read one property because HTTP folds
+//! field names, while `stream.kafka.header["Trace-Id"]` and
+//! `stream.kafka.header["trace-id"]` read two because Kafka does not —
+//! `context::property::HEADER_CASE_FOLDING` is the one table. ADR-0046,
+//! amendment 2026-12-31.
 //!
 //! **Whose header it is, is part of its name.** A transport writes a header
 //! into the Message Context under `<protocol>.header.<name>`, built by
-//! `context::property::header`, and this reads it through the same builder
-//! (the owner, 2026-09-24; ADR-0019, amendment 2026-09-24). The protocol is
-//! the text before the first dot, since a protocol's word has none and a
-//! header's name may. A header value reads through `route::routable`, as
-//! every context value a filter names does: as the text it was, a `Null`
-//! absent and bytes refused (ADR-0046, amended 2026-09-24).
+//! `context::property::header`, and `expression::context_key` names it
+//! through the same builder (the owner, 2026-09-24; ADR-0019, amendment
+//! 2026-09-24). A header value reads through `route::routable`, as every
+//! context value a filter names does: as the text it was, a `Null` absent
+//! and bytes refused (ADR-0046, amended 2026-09-24).
 //!
 //! A route technology does not decide anything: it reads.
 
 use context::property;
+use expression::{Name, context_key};
 use route::{ContextKey, Reading, ReadingError, Source};
 
-/// The manifest leaf and the prefix a property carries.
+/// The manifest leaf.
 pub const TECHNOLOGY: &str = "header";
 
-/// Reads `header:<protocol>.<name>` from the `<protocol>.header.<name>`
-/// context keys.
+/// Reads `stream.<protocol>.header["<name>"]`.
 #[derive(Debug)]
 pub struct HeaderSource;
 
@@ -39,25 +39,15 @@ impl Source for HeaderSource {
         TECHNOLOGY
     }
 
+    fn reads(&self, name: &Name) -> bool {
+        context_key(name).is_ok_and(|key| property::header_of(&key).is_some())
+    }
+
     /// The context key, built once: the builder folds what the protocol
     /// folds, so every Message after is one exact lookup, and case is kept
     /// wherever it counts.
-    fn compile(&self, name: &str) -> Result<Box<dyn Reading>, ReadingError> {
-        let Some((protocol, header)) = name
-            .split_once('.')
-            .filter(|(protocol, header)| !protocol.is_empty() && !header.is_empty())
-        else {
-            return Err(ReadingError::new(
-                "a header is named by its protocol and its name: header:http.content-type",
-            ));
-        };
-        Ok(Box::new(ContextKey::new(property::header(
-            protocol, header,
-        ))))
-    }
-
-    fn holds_whole(&self) -> Option<&'static str> {
-        None
+    fn compile(&self, name: &Name, _: &[&dyn Source]) -> Result<Box<dyn Reading>, ReadingError> {
+        Ok(Box::new(ContextKey::of(name)?))
     }
 }
 
@@ -115,7 +105,8 @@ mod tests {
     }
 
     fn read(name: &str) -> Result<Option<String>, SourceError> {
-        let property = format!("header:{name}");
+        let (protocol, called) = name.split_once('.').expect("a protocol and a name");
+        let property = format!("stream.{protocol}.header[\"{called}\"]");
         Ok(promote(&[property.as_str()])?
             .get(&property)
             .map(str::to_string))
@@ -133,7 +124,7 @@ mod tests {
             json
         );
         assert_eq!(
-            read("HTTP.CONTENT-TYPE").expect("the uppercase name should read"),
+            read("http.CONTENT-TYPE").expect("the uppercase name should read"),
             json
         );
         assert_eq!(
@@ -194,49 +185,53 @@ mod tests {
     }
 
     #[test]
-    fn bytes_and_a_name_without_its_protocol_are_refused_with_a_reason() {
+    fn bytes_are_refused_with_a_reason_and_what_is_no_header_is_not_its_to_read() {
         let refused = read("http.X-Bytes").expect_err("bytes should be refused");
-        assert_eq!(refused.technology, "header");
         assert!(
-            refused.reason.contains("http.header.x-bytes holds 2 bytes"),
+            refused.reason.contains("holds 2 bytes"),
             "{}",
             refused.reason
         );
 
-        for unnamed in ["", "content-type", ".content-type", "http."] {
-            let refused = read(unnamed).expect_err("a name without a protocol should be refused");
-            assert!(
-                refused.reason.contains("its protocol"),
-                "{}",
-                refused.reason
-            );
+        for other in [
+            "stream.file.name",
+            "stream.http.method",
+            "message.MessageType",
+        ] {
+            let name = Name::parse(other).expect("the name should parse");
+            assert!(!HeaderSource.reads(&name), "{other}");
         }
     }
 
     #[test]
-    fn the_technology_is_header_and_promote_reads_the_prefixed_property() {
+    fn the_technology_is_header_and_a_filter_reads_it() {
         assert_eq!(HeaderSource.technology(), "header");
 
-        let promoted = promote(&["header:http.Content-Type", "header:http.Authorization"])
-            .expect("the header should be readable");
+        let promoted = promote(&[
+            "stream.http.header[\"Content-Type\"]",
+            "stream.http.header[\"Authorization\"]",
+        ])
+        .expect("the header should be readable");
 
         assert_eq!(
-            promoted.get("header:http.Content-Type"),
+            promoted.get("stream.http.header[\"Content-Type\"]"),
             Some(codec::mime::JSON)
         );
-        assert_eq!(promoted.get("header:http.Authorization"), None);
+        assert_eq!(promoted.get("stream.http.header[\"Authorization\"]"), None);
         assert!(
-            expression::Expression::parse("header:http.Content-Type like 'application/%'")
-                .expect("the filter should compile")
-                .evaluate(&promoted)
-                .holds()
+            expression::Expression::parse(
+                "stream.http.header[\"Content-Type\"].starts_with(\"application/\")"
+            )
+            .expect("the filter should compile")
+            .evaluate(&promoted)
+            .holds()
         );
         assert_eq!(
-            expression::Expression::parse("header:http.Authorization = 'x'")
+            expression::Expression::parse("stream.http.header[\"Authorization\"] == \"x\"")
                 .expect("the filter should compile")
                 .evaluate(&promoted)
                 .reason(),
-            Some("nothing promoted header:http.Authorization")
+            Some("nothing promoted stream.http.header[\"Authorization\"]")
         );
     }
 }

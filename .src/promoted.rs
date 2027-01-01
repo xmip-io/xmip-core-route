@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use expression::Names;
+use expression::{Name, Names};
 use xcore::ScalarValue;
 
 use crate::ReadingError;
@@ -72,22 +72,22 @@ impl Promoted {
 /// A filter reads its names here, and a name nothing promoted is unknown
 /// with that reason.
 impl Names for Promoted {
-    fn value(&self, name: &str) -> Option<&str> {
-        self.get(name)
+    fn value(&self, name: &Name) -> Option<&str> {
+        self.get(name.text())
     }
 
-    fn absent(&self, name: &str) -> String {
+    fn absent(&self, name: &Name) -> String {
         self.unread
-            .get(name)
+            .get(name.text())
             .cloned()
             .unwrap_or_else(|| format!("nothing promoted {name}"))
     }
 }
 
-/// The one reading of a value a filter names, whichever spelling named it:
-/// `X`, `context:X`, `header:`, `party:`, `regex:` and `content:` all read
-/// through this. A value that is not there and a `Null` are absent: nothing
-/// is promoted, so `exists` fails and no comparison matches, not even one
+/// The one reading of a value a filter names, whatever reads it: a property
+/// of the Context, a path into the content and a pattern all read through
+/// this. A value that is not there and a `Null` are absent: nothing
+/// is promoted, so `.is_some()` fails and no comparison matches, not even one
 /// with empty text. A `Binary` value is refused, with the reason as the
 /// error, because bytes are not text. Anything else is its one rendering,
 /// `ScalarValue::text` (foundation/core): text as it is, a boolean and a

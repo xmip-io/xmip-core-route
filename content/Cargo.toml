@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository = "https://github.com/xmip-io/xmip-core-route"
-description = "Content route technology: `content:<language>:<expression>` follows a path, compiled once through the xmip-core-path engine in whichever language it carries, into the first section's content, parsed once per Message, and reads the scalar it finds. A xmip-core-route technology."
+description = "Content route technology: `message.<language>(\"<path>\")` follows a path, compiled once through the xmip-core-path engine in whichever language it carries, into the first section's content, or `message.section[1]`'s, parsed once per Xmip Message, and reads the scalar it finds. A xmip-core-route technology."
 publish.workspace = true
 
 [lib]
@@ -14,6 +14,8 @@ path = "src/lib.rs"
 # A Technology depends on its parent Capability, never the reverse
 # (repository-model.md). The Source trait lives in route and takes a Message.
 route = { workspace = true }
+# What a filter reads is a name of the expression language.
+expression = { workspace = true }
 message = { workspace = true }
 # The path capability: the one engine a property's path compiles through,
 # carrying whichever languages configuration loads, and the content parsed
@@ -26,14 +28,12 @@ path_edi = { workspace = true, optional = true }
 
 [features]
 # `edi`: a segment, element and component of an EDIFACT or X12 interchange,
-# `content:edi:UNH/2/1` the message type.
+# `message.edi("UNH/2/1")` the message type.
 edi = ["dep:path_edi"]
 
 [dev-dependencies]
 # The media types' and header fields' names, each written once; for the tests only.
 codec = { workspace = true }
-# The tests write a filter as its expression.
-expression = { workspace = true }
 # The two JSON languages the tests load into the engine.
 path_dot = { workspace = true }
 path_jsonpath = { workspace = true }
