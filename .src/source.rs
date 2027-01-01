@@ -157,7 +157,7 @@ pub fn compile(name: &Name, sources: &[&dyn Source]) -> Result<Box<dyn Reading>,
     match name.root() {
         STREAM | MESSAGE => Ok(Box::new(ContextKey::of(name)?)),
         JOURNEY => Err(ReadingError::new(
-            "the XmipJourney is opened when a filter has matched, so a filter reads none; a Work \
+            "the XmipJourney is created when a filter has matched, so a filter reads none; a Work \
              Process does",
         )),
         WORK_PROCESS => Err(ReadingError::new(
@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn what_no_technology_reads_is_refused_in_words() {
         for (name, says) in [
-            ("journey.subscription", "opened when a filter has matched"),
+            ("journey.subscription", "created when a filter has matched"),
             ("workprocess.Delivered", "its design alone reads"),
             ("order.id", "order is nothing a Message has"),
             ("message.size", "nothing here reads it"),

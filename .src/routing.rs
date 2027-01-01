@@ -10,13 +10,16 @@
 //! identifier, its destination and its reason are written only where the
 //! reason is kept, for a Message nothing matched (open problem 714).
 
-use crate::{Promoted, Subscriber, Subscription};
+use crate::{JourneyProperties, Promoted, Subscriber, Subscription};
 
 /// One Subscription that matched a Message, and where it sends it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Matched {
     pub subscription_id: String,
     pub destination: Subscriber,
+    /// The context properties its Journey is created with, shared with the
+    /// Subscription.
+    pub journey: JourneyProperties,
 }
 
 /// One Subscription that passed on a Message, and why.
@@ -123,6 +126,7 @@ pub fn publish_unless(
         .map(|one| Matched {
             subscription_id: one.id.clone(),
             destination: one.destination.clone(),
+            journey: one.journey.clone(),
         })
         .collect();
     let declines = if matches.is_empty() {

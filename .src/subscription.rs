@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use expression::Expression;
 
+use crate::JourneyProperties;
+
 /// Who a matched Message goes to.
 ///
 /// Three cases, named rather than encoded in a string. `"SendPort.Billing"`
@@ -69,6 +71,11 @@ pub struct Subscription {
     pub required_contract: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transformation: Option<String>,
+    /// The context properties routing creates a Xmip Journey with when this
+    /// matches a Xmip Message, which a Work Process and a Correlation's key
+    /// read as `journey.<name>`.
+    #[serde(default, skip_serializing_if = "JourneyProperties::is_empty")]
+    pub journey: JourneyProperties,
 }
 
 impl Subscription {
@@ -80,6 +87,7 @@ impl Subscription {
             filter,
             required_contract: None,
             transformation: None,
+            journey: JourneyProperties::default(),
         }
     }
 
@@ -92,6 +100,13 @@ impl Subscription {
     #[must_use]
     pub fn transforming(mut self, transformation: impl Into<String>) -> Self {
         self.transformation = Some(transformation.into());
+        self
+    }
+
+    /// As this one, declaring the context properties `journey`.
+    #[must_use]
+    pub fn declaring(mut self, journey: JourneyProperties) -> Self {
+        self.journey = journey;
         self
     }
 }

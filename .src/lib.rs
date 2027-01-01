@@ -54,6 +54,7 @@
 //! `destination: String` that encoded the same three cases as text.
 
 mod gathering;
+mod journey_properties;
 mod never_fires;
 mod promoted;
 mod routing;
@@ -62,6 +63,7 @@ mod source;
 mod subscription;
 
 pub use gathering::Gathering;
+pub use journey_properties::JourneyProperties;
 pub use never_fires::{NeverFires, never_satisfiable};
 pub use promoted::{Promoted, routable};
 pub use routing::{Dispatch, Matched, Routing, publish, publish_unless};

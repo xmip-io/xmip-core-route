@@ -3,7 +3,10 @@
 Publication, subscription and dispatch — what BizTalk called the MessageBox.
 A Message is published once; zero or more Subscriptions match it, matching is
 a pure function over context rather than a query, and every match names a
-destination and opens one Journey.
+destination. A Xmip Journey is created for each match: that is routing. It is
+created with the context properties the Subscription declares,
+`journey = { Region = "EU" }`, which a Work Process and a Correlation's key
+read as `journey.Region`.
 
 Routing creates no new Message. Zero matches means no Journey and the Message
 goes to the Dead Message Queue; a re-publication is a new Publication, so a
